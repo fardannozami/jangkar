@@ -16,7 +16,7 @@ func Load() Config {
 		HTTPAddr:    env("HTTP_ADDR", ":8080"),
 		DatabaseURL: env("DATABASE_URL", "postgres://jangkar:jangkar@localhost:5432/jangkar?sslmode=disable"),
 		OllamaURL:   env("OLLAMA_URL", "http://localhost:11434"),
-		ChatModel:   env("CHAT_MODEL", "qwen3:4b-instruct"),
+		ChatModel:   env("CHAT_MODEL", "qwen3:1.7b"),
 		EmbedModel:  env("EMBED_MODEL", "bge-m3"),
 		RerankURL:   env("RERANK_URL", "http://localhost:8081"),
 	}
