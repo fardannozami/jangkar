@@ -1,0 +1,2 @@
+{"id":"ex-001","question":"Kapal kecil wajib membawa baju penolong berapa banyak?","expected":[{"regulation":"PM 99 Tahun 2099","path":"Pasal 2 ayat (1)"}],"must_refuse":false}
+{"id":"ex-002","question":"Berapa tarif sandar kapal pesiar di Pelabuhan Benoa?","expected":[],"must_refuse":true}

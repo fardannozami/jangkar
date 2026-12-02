@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: jangkar
+      POSTGRES_PASSWORD: jangkar
+      POSTGRES_DB: jangkar
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Applied once, on first start with an empty volume.
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+
+  # Chat LLM + bge-m3 embeddings.
+  ollama:
+    image: ollama/ollama:0.40.19
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    # Uncomment to use the NVIDIA GPU (needs nvidia-container-toolkit).
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Cross-encoder reranker (bge-reranker-v2-m3), served by llama.cpp on CPU.
+  reranker:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command: >
+      -hf gpustack/bge-reranker-v2-m3-GGUF:Q4_K_M
+      --reranking --host 0.0.0.0 --port 8080
+    ports:
+      - "8081:8080"
+    volumes:
+      - llamacpp:/root/.cache/llama.cpp
+
+volumes:
+  pgdata:
+  ollama:
+  llamacpp:
