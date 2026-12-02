@@ -9,7 +9,7 @@ down:
 # Pull the default local models into the Ollama container.
 models:
 	docker compose exec ollama ollama pull bge-m3
-	docker compose exec ollama ollama pull qwen3:4b-instruct
+	docker compose exec ollama ollama pull qwen3:1.7b
 
 test:
 	go vet ./...

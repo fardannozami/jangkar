@@ -52,7 +52,7 @@ Requirements: Go 1.27+, Docker, and `pdftotext` (poppler-utils).
 ```sh
 cp .env.example .env
 make up        # postgres + pgvector, ollama, reranker
-make models    # pull bge-m3 and qwen3:4b-instruct
+make models    # pull bge-m3 and qwen3:1.7b
 make test
 
 # Parse a regulation into provisions (one JSON object per line)

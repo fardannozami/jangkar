@@ -19,7 +19,7 @@ func TestChat(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatal(err)
 		}
-		if req.Model != "chat-m" || req.Stream || req.Options["temperature"] != float64(0) {
+		if req.Model != "chat-m" || req.Stream || req.Think || req.Options["temperature"] != float64(0) {
 			t.Errorf("unexpected request: %+v", req)
 		}
 		json.NewEncoder(w).Encode(map[string]any{
@@ -35,6 +35,20 @@ func TestChat(t *testing.T) {
 	}
 	if got != "halo" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestStripThink(t *testing.T) {
+	cases := map[string]string{
+		`{"a":1}`:                               `{"a":1}`,
+		"<think>\n\n</think>\n\n{\"a\":1}":      `{"a":1}`,
+		"<think>hmm, Pasal 5</think> {\"a\":1}": `{"a":1}`,
+		"<think>unterminated":                   "<think>unterminated",
+	}
+	for in, want := range cases {
+		if got := stripThink(in); got != want {
+			t.Errorf("stripThink(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

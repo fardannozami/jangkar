@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/fardannozami/jangkar/internal/llm"
@@ -40,6 +41,7 @@ type chatRequest struct {
 	Model    string         `json:"model"`
 	Messages []llm.Message  `json:"messages"`
 	Stream   bool           `json:"stream"`
+	Think    bool           `json:"think"`
 	Options  map[string]any `json:"options"`
 }
 
@@ -52,12 +54,29 @@ func (c *Client) Chat(ctx context.Context, msgs []llm.Message) (string, error) {
 	err := c.post(ctx, "/api/chat", chatRequest{
 		Model:    c.chatModel,
 		Messages: msgs,
-		Options:  map[string]any{"temperature": 0},
+		// Qwen3 is a hybrid reasoning model; the fine-tune is trained without
+		// thinking, so reasoning would only add latency on CPU.
+		Think:   false,
+		Options: map[string]any{"temperature": 0},
 	}, &out)
 	if err != nil {
 		return "", err
 	}
-	return out.Message.Content, nil
+	return stripThink(out.Message.Content), nil
+}
+
+// stripThink drops a leading <think>...</think> block. Ollama only separates
+// reasoning for templates it recognises, and a GGUF pulled from Hugging Face
+// may not be one, so the block can arrive inside the answer and break JSON.
+func stripThink(s string) string {
+	t := strings.TrimSpace(s)
+	if !strings.HasPrefix(t, "<think>") {
+		return s
+	}
+	if _, after, ok := strings.Cut(t, "</think>"); ok {
+		return strings.TrimSpace(after)
+	}
+	return s
 }
 
 type embedRequest struct {
