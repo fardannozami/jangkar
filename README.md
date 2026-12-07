@@ -60,6 +60,35 @@ pdftotext -layout KM_65_2009.pdf km65.txt
 go run ./cmd/jangkar parse -reg "KM 65 Tahun 2009" km65.txt
 ```
 
+## Retrieval correctness
+
+Three rules keep answers grounded. All of them fail *closed*: when in doubt, the
+chunk is not used.
+
+1. **Allowlist, not denylist.** A regulation may be cited only when
+   `regulations.citable` is true (`status IN ('berlaku', 'diubah')`).
+   `'unknown'` means it has not been checked against JDIH yet, so it is not
+   citable. Never filter with `status <> 'dicabut'`: that silently keeps
+   `'unknown'` rows, so a regulation that was never checked — and may already be
+   revoked — can end up in an answer. Query the `chunks_citable` view instead of
+   `chunks` so the filter cannot be forgotten.
+2. **Match the operator to the index.** `chunks_embedding_idx` is built with
+   `vector_cosine_ops`, so queries must order by `<=>` (cosine distance).
+   `<->` (L2) or `<#>` (inner product) do not match the operator class; the index
+   is skipped and Postgres falls back to a sequential scan without warning.
+3. **Enable `iterative_scan` when filtering.** pgvector applies `WHERE` filters
+   *after* the HNSW scan. With `LIMIT 20` plus a status filter, the scan can
+   return five rows and raise no error. pgvector 0.8+ continues scanning until
+   `LIMIT` is met:
+
+   ```sql
+   SET LOCAL hnsw.iterative_scan = relaxed_order;
+   SET LOCAL hnsw.max_scan_tuples = 20000;  -- upper bound on work per query
+   ```
+
+   `SET LOCAL` scopes both settings to the transaction. `hnsw.ef_search`
+   (default 40) is the main speed/recall dial for unfiltered queries.
+
 ## Roadmap
 
 - [x] Pasal / ayat parser
