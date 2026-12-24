@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"time"
@@ -38,17 +39,17 @@ func Load() (Config, error) {
 			return fallback
 		}
 		n, err := strconv.ParseFloat(v, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 			errs = append(errs, fmt.Errorf("%s: %q is not a number", key, v))
 		}
 		return n
 	}
 	positive := func(key string, fallback int) int {
-		n := int(number(key, float64(fallback)))
-		if n < 1 {
-			errs = append(errs, fmt.Errorf("%s must be at least 1", key))
+		f := number(key, float64(fallback))
+		if f < 1 || f > math.MaxInt32 || f != math.Trunc(f) {
+			errs = append(errs, fmt.Errorf("%s must be a whole number of at least 1", key))
 		}
-		return n
+		return int(f)
 	}
 	boolean := func(key string, fallback bool) bool {
 		v := os.Getenv(key)
