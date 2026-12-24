@@ -41,12 +41,43 @@ type app struct {
 	service   *answer.Service
 }
 
+// newApp connects as the limited role when there is one.
 func newApp(ctx context.Context) (*app, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, err
 	}
-	store, err := postgres.Open(ctx, cfg.DatabaseURL)
+	if cfg.AppDatabaseURL != "" {
+		return connect(ctx, cfg, cfg.AppDatabaseURL)
+	}
+	return connect(ctx, cfg, cfg.DatabaseURL)
+}
+
+// newOwnerApp connects as the owner of the schema and brings both the schema and
+// the rights of the limited role up to date.
+func newOwnerApp(ctx context.Context) (*app, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	a, err := connect(ctx, cfg, cfg.DatabaseURL)
+	if err != nil {
+		return nil, err
+	}
+	applied, err := a.store.Migrate(ctx)
+	if err == nil && cfg.AppDatabaseURL != "" {
+		err = a.store.GrantApp(ctx, cfg.AppDatabaseURL)
+	}
+	if err != nil {
+		a.store.Close()
+		return nil, err
+	}
+	slog.Info("schema is up to date", "applied", applied, "app_role", cfg.AppDatabaseURL != "")
+	return a, nil
+}
+
+func connect(ctx context.Context, cfg config.Config, databaseURL string) (*app, error) {
+	store, err := postgres.Open(ctx, databaseURL)
 	if err != nil {
 		return nil, err
 	}
@@ -142,16 +173,11 @@ func runParse(_ context.Context, args []string) error {
 }
 
 func runMigrate(ctx context.Context, _ []string) error {
-	a, err := newApp(ctx)
+	a, err := newOwnerApp(ctx)
 	if err != nil {
 		return err
 	}
-	defer a.store.Close()
-	applied, err := a.store.Migrate(ctx)
-	if err != nil {
-		return err
-	}
-	slog.Info("schema is up to date", "applied", applied)
+	a.store.Close()
 	return nil
 }
 
@@ -165,14 +191,11 @@ func runIngest(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := newApp(ctx)
+	a, err := newOwnerApp(ctx)
 	if err != nil {
 		return err
 	}
 	defer a.store.Close()
-	if _, err := a.store.Migrate(ctx); err != nil {
-		return err
-	}
 	return ingest.New(a.store, a.ollama, a.cfg.EmbedModel).Run(ctx, docs)
 }
 

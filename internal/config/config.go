@@ -11,11 +11,13 @@ import (
 
 type Config struct {
 	HTTPAddr    string
-	DatabaseURL string
-	OllamaURL   string
-	ChatModel   string
-	EmbedModel  string
-	RerankURL   string // empty disables reranking
+	DatabaseURL string // owner of the schema: migrate and ingest
+	// AppDatabaseURL is the limited role for everything else; empty means DatabaseURL.
+	AppDatabaseURL string
+	OllamaURL      string
+	ChatModel      string
+	EmbedModel     string
+	RerankURL      string // empty disables reranking
 
 	RetrieveCandidates int
 	RetrieveTopK       int
@@ -68,12 +70,13 @@ func Load() (Config, error) {
 		rerank = "http://localhost:8081"
 	}
 	cfg := Config{
-		HTTPAddr:    env("HTTP_ADDR", "127.0.0.1:8080"),
-		DatabaseURL: env("DATABASE_URL", "postgres://jangkar:jangkar@localhost:5432/jangkar?sslmode=disable"),
-		OllamaURL:   env("OLLAMA_URL", "http://localhost:11434"),
-		ChatModel:   env("CHAT_MODEL", "qwen3:4b"),
-		EmbedModel:  env("EMBED_MODEL", "bge-m3"),
-		RerankURL:   rerank,
+		HTTPAddr:       env("HTTP_ADDR", "127.0.0.1:8080"),
+		DatabaseURL:    env("DATABASE_URL", "postgres://jangkar:jangkar@localhost:5432/jangkar?sslmode=disable"),
+		AppDatabaseURL: os.Getenv("APP_DATABASE_URL"),
+		OllamaURL:      env("OLLAMA_URL", "http://localhost:11434"),
+		ChatModel:      env("CHAT_MODEL", "qwen3:4b"),
+		EmbedModel:     env("EMBED_MODEL", "bge-m3"),
+		RerankURL:      rerank,
 
 		RetrieveCandidates: positive("RETRIEVE_CANDIDATES", 20),
 		RetrieveTopK:       positive("RETRIEVE_TOP_K", 5),
