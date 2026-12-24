@@ -126,14 +126,16 @@ Measured on 25 December 2026 with the stock models:
 | | Qwen3 4B (default) | Qwen3 1.7B |
 | --- | --- | --- |
 | Expected provision among the top 5 retrieved | 30 of 32 | 30 of 32 |
-| Questions answered | 30 of 32 | 15 of 32 |
-| Answers that cite the expected provision | 28 of 30 | 9 of 15 |
-| Citations that point to an expected provision | 53% | 39% |
+| Questions answered | 31 of 32 | 15 of 32 |
+| Answers that cite the expected provision | 29 of 31 | 9 of 15 |
+| Citations that point to an expected provision | 52% | 39% |
 | Unanswerable questions refused | 10 of 10 | 9 of 10 |
-| Median / slowest answer | 31 s / 67 s | 11 s / 28 s |
+| Median / slowest answer | 31 s / 66 s | 11 s / 28 s |
 
 - The set is small, and the reranker threshold was chosen on the same questions. Expect
   lower numbers on new ones.
+- The 1.7B column was measured just before the last verifier check (abbreviations and
+  "tanpa ...") was added. Repeated runs can differ by a question or so.
 - The score checks which provision is cited, not whether the summary is worded correctly.
 - Times are from a laptop with an RTX 3050 (4 GB). They were not measured on a CPU;
   expect them to be much slower there.
