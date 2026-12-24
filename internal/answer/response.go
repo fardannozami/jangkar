@@ -6,8 +6,11 @@ type Response struct {
 	RefusalReason string           `json:"refusal_reason"`
 	Text          string           `json:"text"`
 	Citations     []CitedProvision `json:"citations"`
-	Model         string           `json:"model"`
-	LatencyMS     int64            `json:"latency_ms"`
+	// Related holds the closest provisions, without a claim that they answer the
+	// question. Only refusals have them.
+	Related   []CitedProvision `json:"related"`
+	Model     string           `json:"model"`
+	LatencyMS int64            `json:"latency_ms"`
 }
 
 const (
@@ -21,7 +24,7 @@ const (
 type CitedProvision struct {
 	Regulation      string      `json:"regulation"`
 	Path            string      `json:"path"`
-	Quote           string      `json:"quote"`
+	Quote           string      `json:"quote,omitempty"` // empty in Related
 	ProvisionText   string      `json:"provision_text"`
 	Bab             string      `json:"bab"`
 	Judul           string      `json:"judul"`

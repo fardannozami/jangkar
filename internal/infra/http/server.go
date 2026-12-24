@@ -69,6 +69,11 @@ func NewHandler(asker Asker, catalog Catalog, ui http.Handler, opts Options) htt
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("GET /api/regulations", s.regulations)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		if allow := map[string]string{"/api/ask": "POST", "/api/regulations": "GET, HEAD"}[r.URL.Path]; allow != "" {
+			w.Header().Set("Allow", allow)
+			writeError(w, http.StatusMethodNotAllowed, "invalid_request", "Metode HTTP ini tidak didukung.")
+			return
+		}
 		writeError(w, http.StatusNotFound, "invalid_request", "Alamat API tidak ditemukan.")
 	})
 	mux.Handle("/", ui)

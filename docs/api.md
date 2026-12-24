@@ -27,6 +27,7 @@ Response `200`:
       "amended_by": [{"regulation": "PM 1 Tahun 2020", "tipe": "mengubah"}]
     }
   ],
+  "related": [],
   "model": "qwen3:1.7b",
   "latency_ms": 5321
 }
@@ -35,6 +36,9 @@ Response `200`:
 - `refused: true` has empty `text` and `citations`. `refusal_reason` is `not_found`
   (the corpus does not answer this) or `unverified` (the model answered, but its
   citations failed verification twice, so the answer is withheld).
+- `related` is filled only in refusals: up to 3 of the closest provisions, in the format of
+  `citations` but without `quote`. They are current law shown verbatim, with no claim that
+  they answer the question. It may be empty.
 - `status` is `berlaku` or `diubah`; other regulations are never cited.
 - `status_checked_at` may be `null`. `bab` may be empty. `amended_by` is always an array.
 - `quote` occurs in `provision_text` up to case and whitespace.
@@ -69,7 +73,7 @@ Liveness, and readiness (database reachable).
 ## Errors
 
 `{"error": {"code": "...", "message": "pesan dalam Bahasa Indonesia"}}` with codes
-`invalid_request` (400), `payload_too_large` (413), `unsupported_media_type` (415),
+`invalid_request` (400; 404 and 405 for a wrong address or method), `payload_too_large` (413), `unsupported_media_type` (415),
 `rate_limited` (429, with `Retry-After`; also when the client already has a question
 running), `busy` (503, with `Retry-After`),
 `unavailable` (503: database or model down), `timeout` (504), `internal` (500).

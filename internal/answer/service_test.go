@@ -108,6 +108,23 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+func TestRefusalShowsRelatedProvisions(t *testing.T) {
+	far := baju
+	far.Score = relatedMinScore - 1
+	m := &fakeModel{replies: []string{`{"refused":true}`}}
+	r := ask(t, m, baju, far)
+	if len(r.Related) != 1 || r.Related[0].ProvisionText != baju.Provision.Text || r.Related[0].Quote != "" {
+		t.Errorf("related = %+v", r.Related)
+	}
+	if r := ask(t, &fakeModel{replies: []string{good}}, baju); len(r.Related) != 0 {
+		t.Errorf("an answer has related provisions: %+v", r.Related)
+	}
+	m = &fakeModel{replies: []string{strings.Replace(good, "Ya, wajib.", "Pasal ini tidak menjawab pertanyaan.", 1)}}
+	if r := ask(t, m, baju); !r.Refused || r.RefusalReason != ReasonNotFound {
+		t.Errorf("refusal written as an answer: %+v", r)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	boom := errors.New("boom")
 	s := NewService(fakeRetriever{cands: []domain.Candidate{baju}}, &fakeModel{err: boom}, "m", nil)

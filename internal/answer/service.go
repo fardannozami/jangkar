@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,6 +28,9 @@ const (
 	MaxProvisionChars = 3000
 	maxContextChars   = 11000
 )
+
+// reNoAnswer finds refusals written as an answer.
+var reNoAnswer = regexp.MustCompile(`\b(tidak (menjawab|menyebutkan|disebutkan|dijelaskan|menjelaskan|ditemukan)|tidak ada (ketentuan|informasi|pasal))\b`)
 
 // ErrInvalidQuestion is returned for questions that are empty or too long.
 var ErrInvalidQuestion = fmt.Errorf("question must be %d to %d characters", MinQuestion, MaxQuestion)
@@ -80,6 +84,10 @@ func (s *Service) Trace(ctx context.Context, question string) (Trace, error) {
 		if r.Citations == nil {
 			r.Citations = []CitedProvision{}
 		}
+		r.Related = []CitedProvision{}
+		if r.Refused {
+			r.Related = related(t.Retrieved)
+		}
 		r.Model = s.modelName
 		r.LatencyMS = time.Since(start).Milliseconds()
 		t.Response = r
@@ -121,7 +129,7 @@ func (s *Service) Trace(ctx context.Context, question string) (Trace, error) {
 			msgs = retryMessages(question, shown, raw, "Balasan bukan JSON yang valid.")
 			continue
 		}
-		if a.Refused {
+		if a.Refused || reNoAnswer.MatchString(strings.ToLower(a.Text)) {
 			return finish(Response{Refused: true, RefusalReason: ReasonNotFound})
 		}
 		res := citation.VerifyQuestion(question, a, full)
@@ -184,6 +192,8 @@ func feedback(problems []citation.Problem) string {
 			parts = append(parts, `"text" kosong.`)
 		case citation.CutNegation:
 			parts = append(parts, fmt.Sprintf("Kutipan dari %s menghilangkan kata seperti \"tidak\" tepat di depannya.", src))
+		case citation.UngroundedDuty, citation.UngroundedPermission:
+			parts = append(parts, fmt.Sprintf("Jawaban memakai kata %q, tetapi kutipannya tidak menyatakan hal itu.", p.Detail))
 		case citation.UngroundedLink, citation.UngroundedNegation, citation.UngroundedNumber, citation.UngroundedPasal:
 			parts = append(parts, fmt.Sprintf("%q di dalam jawaban tidak ada di ketentuan yang dikutip.", p.Detail))
 		}
@@ -200,24 +210,45 @@ func cited(citations []citation.Citation, cands []domain.Candidate) []CitedProvi
 		}
 		seen[c] = true
 		for _, cand := range cands {
-			p := cand.Provision
-			if !citation.SameSource(c, p) {
-				continue
+			if citation.SameSource(c, cand.Provision) {
+				out = append(out, provisionView(cand, strings.TrimSpace(c.Quote)))
+				break
 			}
-			cp := CitedProvision{
-				Regulation: p.Regulation, Path: p.Path(), Quote: strings.TrimSpace(c.Quote), ProvisionText: p.Text,
-				Bab: p.Bab, Judul: cand.Meta.Judul, Status: cand.Meta.Status,
-				StatusCheckedAt: cand.Meta.StatusCheckedAt, URLSumber: cand.Meta.URLSumber,
-				AmendedBy: []Amendment{},
-			}
-			for _, r := range cand.AmendedBy {
-				cp.AmendedBy = append(cp.AmendedBy, Amendment{Regulation: r.Regulation, Tipe: string(r.Tipe)})
-			}
-			out = append(out, cp)
-			break
 		}
 	}
 	return out
+}
+
+const (
+	maxRelated = 3
+	// relatedMinScore keeps out provisions that merely share a word or two.
+	relatedMinScore = -3
+)
+
+// related picks what a refusal shows instead of an answer: the law itself, for
+// the reader to judge.
+func related(cands []domain.Candidate) []CitedProvision {
+	out := []CitedProvision{}
+	for _, c := range cands {
+		if len(out) < maxRelated && c.Score >= relatedMinScore {
+			out = append(out, provisionView(c, ""))
+		}
+	}
+	return out
+}
+
+func provisionView(c domain.Candidate, quote string) CitedProvision {
+	p := c.Provision
+	v := CitedProvision{
+		Regulation: p.Regulation, Path: p.Path(), Quote: quote, ProvisionText: p.Text,
+		Bab: p.Bab, Judul: c.Meta.Judul, Status: c.Meta.Status,
+		StatusCheckedAt: c.Meta.StatusCheckedAt, URLSumber: c.Meta.URLSumber,
+		AmendedBy: []Amendment{},
+	}
+	for _, r := range c.AmendedBy {
+		v.AmendedBy = append(v.AmendedBy, Amendment{Regulation: r.Regulation, Tipe: string(r.Tipe)})
+	}
+	return v
 }
 
 // answerSchema constrains decoding to the answer format. Sources are limited to
