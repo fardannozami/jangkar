@@ -1,22 +1,27 @@
+# Ports are published on localhost only: none of these services has real
+# authentication. `docker compose --profile app up` also runs Jangkar itself.
 services:
   postgres:
     image: pgvector/pgvector:0.8.7-pg17
     environment:
       POSTGRES_USER: jangkar
-      POSTGRES_PASSWORD: jangkar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jangkar}
       POSTGRES_DB: jangkar
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Applied once, on first start with an empty volume.
-      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jangkar -d jangkar -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   # Chat LLM + bge-m3 embeddings.
   ollama:
     image: ollama/ollama:0.40.19
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama:/root/.ollama
     # Uncomment to use the NVIDIA GPU (needs nvidia-container-toolkit).
@@ -29,15 +34,48 @@ services:
     #           capabilities: [gpu]
 
   # Cross-encoder reranker (bge-reranker-v2-m3), served by llama.cpp on CPU.
+  # A question plus one chunk must fit in one ubatch, hence -ub.
   reranker:
-    image: ghcr.io/ggml-org/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:51eedc876589a6ac3f0d99b62aa37a538250801c3045e9fdf344cd3c3bdd63fe
     command: >
       -hf gpustack/bge-reranker-v2-m3-GGUF:Q4_K_M
-      --reranking --host 0.0.0.0 --port 8080
+      --reranking --host 0.0.0.0 --port 8080 -np 1 -c 2048 -b 2048 -ub 2048
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     volumes:
-      - llamacpp:/root/.cache/llama.cpp
+      - llamacpp:/root/.cache
+
+  app:
+    profiles: [app]
+    build: .
+    environment: &app-env
+      HTTP_ADDR: 0.0.0.0:8080
+      DATABASE_URL: postgres://jangkar:${POSTGRES_PASSWORD:-jangkar}@postgres:5432/jangkar?sslmode=disable
+      OLLAMA_URL: http://ollama:11434
+      RERANK_URL: http://reranker:8080
+      CHAT_MODEL: ${CHAT_MODEL:-qwen3:1.7b}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_started
+      reranker:
+        condition: service_started
+
+  migrate:
+    profiles: [app]
+    build: .
+    command: ["migrate"]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:
