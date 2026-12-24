@@ -19,11 +19,16 @@ var (
 	reItem       = regexp.MustCompile(`^([0-9IlLrO](?: ?[0-9IlLrO])?) ?\.? (Ketentuan|Di ?antara|Judul|Penjelasan|` +
 		`Setelah|Sebelum|Mengubah|Menghapus|Menambah\w*|Pasal|Bagian|Paragraf|BAB|Lampiran|Nama|Frasa|Frase|Kata|Ayat)\b`)
 
-	reVerb     = regexp.MustCompile(`(?i)\b(diubah|diganti|dihapus|disisipkan|ditambah\w*|menambahkan|mengubah|menghapus)\b`)
+	reVerb     = regexp.MustCompile(`(?i)\b(diubah|diganti|dihapus|disisipkan|ditambah\w*|menambahkan|mengubah|menghapus|dicabut|mencabut|disempurnakan|diperbaiki|direvisi)\b`)
 	rePasalRef = regexp.MustCompile(`Pas ?a[l1L] ?(` + num + `)\b`)
 	reAyatRef  = regexp.MustCompile(`ayat ?\( ?(\d+) ?([a-z]?)(\)?)`)
 	rePart     = regexp.MustCompile(`\b(huruf|angka|frasa|frase|kata) `)
-	reRange    = regexp.MustCompile(`^ ?(sampai dengan|s\.d\.) ?(ayat|Pas ?a[l1L])? ?$`)
+	reAyatList = regexp.MustCompile(`(ayat ?\( ?\d+ ?[a-z]? ?\)(?: ?, ?dan| ?,| dan| sampai dengan| s\.d\.)) ?\(`)
+	// Insertions, headings and elucidations leave every existing article as it is.
+	reHarmless = regexp.MustCompile(`(?i)\b(disisipkan|ditambah\w*|menambahkan)\b|^(\S+ ?\.? )?(judul|penjelasan)\b`)
+	// The sentence above the numbered items: "UU Nomor 17 Tahun 2008 ... diubah sebagai berikut:".
+	reIntro = regexp.MustCompile(`^(Beberapa ketentuan|Undang|Peraturan|Keputusan)\b.*\bdiubah sebagai berikut ?:$`)
+	reRange = regexp.MustCompile(`^ ?(sampai dengan|s\.d\.) ?(ayat|Pas ?a[l1L])? ?$`)
 )
 
 // canonical undoes digit confusions: "23O" → "230", "25lA" → "251A".
@@ -55,6 +60,10 @@ func pasalRefs(s string) []string {
 }
 
 func ayatRefs(s string) []string {
+	// "ayat (1), (2) dan (3)" → "ayat (1), ayat (2) dan ayat (3)"
+	for next := reAyatList.ReplaceAllString(s, "$1 ayat ("); next != s; next = reAyatList.ReplaceAllString(s, "$1 ayat (") {
+		s = next
+	}
 	var out []string
 	prev, prevEnd := "", 0
 	for _, m := range reAyatRef.FindAllStringSubmatchIndex(s, -1) {
@@ -114,7 +123,7 @@ func parseClauses(head, context string) []domain.PasalChange {
 	for _, m := range reVerb.FindAllStringIndex(head, -1) {
 		clause, verb := head[start:m[0]], strings.ToLower(head[m[0]:m[1]])
 		start = m[1]
-		if verb == "mengubah" || verb == "menghapus" { // active voice: object follows
+		if verb == "mengubah" || verb == "menghapus" || verb == "mencabut" { // active voice: object follows
 			clause = head[m[1]:]
 			if next := reVerb.FindStringIndex(clause); next != nil {
 				clause = clause[:next[0]]
@@ -129,12 +138,13 @@ func parseClauses(head, context string) []domain.PasalChange {
 			continue
 		}
 		subject := strings.ToLower(clause)
-		if strings.Contains(subject, "penjelasan") || strings.Contains(subject, "judul") {
+		if strings.Contains(subject, "penjelasan") ||
+			strings.Contains(subject, "judul") && !strings.Contains(subject, "ketentuan") {
 			continue
 		}
 
 		tipe := domain.Mengubah
-		if (verb == "dihapus" || verb == "menghapus") && !rePart.MatchString(clause) {
+		if (verb == "dihapus" || verb == "menghapus" || verb == "dicabut" || verb == "mencabut") && !rePart.MatchString(clause) {
 			tipe = domain.Mencabut
 		}
 		ayats := ayatRefs(clause)

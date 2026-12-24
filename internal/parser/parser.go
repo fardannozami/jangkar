@@ -52,6 +52,9 @@ type Document struct {
 	// say which regulation they belong to, so it is only meaningful for a text
 	// that amends a single one.
 	Changes []domain.PasalChange
+	// Unclear holds amending instructions whose effect was not understood, such
+	// as "BAB V dihapus". Somebody must list the changed articles by hand.
+	Unclear []string
 }
 
 // Parse returns only the provisions of a regulation, in document order.
@@ -353,7 +356,12 @@ func (s *state) closeInstruction() {
 		return
 	}
 	s.instructing = false
-	s.doc.Changes = append(s.doc.Changes, parseChanges(s.instruction.String())...)
+	text := strings.TrimSpace(s.instruction.String())
+	changes := parseChanges(text)
+	s.doc.Changes = append(s.doc.Changes, changes...)
+	if len(changes) == 0 && text != "" && !reHarmless.MatchString(text) && !(s.angka == 0 && reIntro.MatchString(text)) {
+		s.doc.Unclear = append(s.doc.Unclear, text)
+	}
 	s.instruction.Reset()
 }
 

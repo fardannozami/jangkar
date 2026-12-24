@@ -165,6 +165,12 @@ func TestParseChanges(t *testing.T) {
 		"Pasal 276 sampai dengan Pasal 278 dihapus.": {
 			change("276", "", domain.Mencabut), change("277", "", domain.Mencabut), change("278", "", domain.Mencabut),
 		},
+		"Ketentuan Pasal 5 ayat (1), (2) dan (3) diubah sehingga berbunyi sebagai berikut:": {
+			change("5", "1", domain.Mengubah), change("5", "2", domain.Mengubah), change("5", "3", domain.Mengubah),
+		},
+		"Ketentuan Pasal 5 dicabut.":                                                                                    {change("5", "", domain.Mencabut)},
+		"Ketentuan Pasal 5 disempurnakan, sehingga berbunyi:":                                                           {change("5", "", domain.Mengubah)},
+		"Judul Pasal 5 dan ketentuan ayat (1) diubah, sehingga berbunyi:":                                               {change("5", "1", domain.Mengubah)},
 		"Di antara Pasal 15 dan Pasal 16 disisipkan 1 (satu) pasal, yakni Pasal 15A sehingga berbunyi sebagai berikut:": nil,
 		"Penjelasan Pasal 154 diubah sebagaimana tercantum dalam Penjelasan.":                                           nil,
 		"Judul Bagian Kelima Bab V diubah sehingga berbunyi sebagai berikut:":                                           nil,
