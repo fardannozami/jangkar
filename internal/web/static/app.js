@@ -43,6 +43,18 @@ function fokus(e, blok) {
   gulirKe(e, blok);
 }
 
+// Di layar lebar ringkasan menempel di samping naskah, jadi yang dituju adalah
+// naskahnya. Di layar sempit ringkasan dibaca lebih dulu.
+function fokusHasil(judul) {
+  if (bukti.hidden || !matchMedia("(min-width: 60rem)").matches) {
+    fokus(judul);
+    return;
+  }
+  judul.setAttribute("tabindex", "-1");
+  judul.focus({ preventScroll: true });
+  gulirKe(bukti);
+}
+
 /* Formulir */
 
 let berjalan = null; // { kendali, detak } selama menunggu jawaban
@@ -205,8 +217,8 @@ function buatLembar(l, nomor) {
     naskah,
     ...(l.amended_by.length || l.status === "diubah" ? [peringatanPerubahan(l.amended_by)] : []),
     el("div", { class: "tindakan" },
-      tombol("Salin kutipan", (e) => salin(e.currentTarget, teksSitasi(l))),
-      tombol("Cetak kutipan", () => cetak(lembar)),
+      tombol(l.kutipan.length ? "Salin kutipan" : "Salin rujukan", (e) => salin(e.currentTarget, teksSitasi(l))),
+      tombol(l.kutipan.length ? "Cetak kutipan" : "Cetak pasal", () => cetak(lembar)),
       tautanResmi(l.url_sumber, "tombol", l.regulation),
       url && el("span", { class: "alamat" }, `Naskah resmi: ${url}`)));
   return lembar;
@@ -268,12 +280,29 @@ function cetak(lembar) {
 
 /* Penolakan */
 
-function tampilkanPenolakan(q, alasan) {
+// Tanpa jawaban, pembaca tetap mendapat bunyi pasal yang paling dekat.
+function tampilkanTerdekat(lembar) {
+  if (!lembar.length) return;
+  bukti.replaceChildren(
+    el("h2", { id: "judul-bukti" }, "Pasal yang paling mendekati"),
+    el("p", { class: "arahan" }, "Belum tentu menjawab pertanyaan Anda. Baca dan nilai sendiri bunyinya."),
+    ...lembar.map((l, i) => buatLembar(l, i + 1)));
+  bukti.hidden = false;
+  document.body.classList.add("ada-bukti");
+}
+
+function tampilkanPenolakan(q, alasan, terdekat) {
+  const judul = isiPenolakan(q, alasan, terdekat.length > 0);
+  tampilkanTerdekat(terdekat);
+  return judul;
+}
+
+function isiPenolakan(q, alasan, adaTerdekat) {
   let judul;
   if (alasan === "unverified") {
-    judul = el("h2", {}, "Jawaban ditahan karena kutipannya tidak cocok");
+    judul = el("h2", {}, "Jawaban ditahan karena tidak bisa dibuktikan");
     tampilkanHasil("awas", judul, ditanya(q),
-      el("p", {}, "Jawaban sudah disusun dua kali, tetapi kutipannya tidak sama dengan bunyi peraturan. Karena tidak bisa dibuktikan, jawabannya tidak ditampilkan."),
+      el("p", {}, "Jawaban sudah disusun dua kali, tetapi isi atau kutipannya tidak cocok dengan bunyi peraturan. Karena itu jawabannya tidak ditampilkan."),
       el("h3", {}, "Yang bisa Anda lakukan"),
       langkah(
         "Persempit pertanyaan ke satu hal. Mengirim pertanyaan yang sama biasanya memberi hasil yang sama.",
@@ -281,9 +310,11 @@ function tampilkanPenolakan(q, alasan) {
         el("span", {}, "Baca langsung naskah resminya lewat ", tautanDaftar(), ".")),
       el("div", { class: "tombol-baris" }, tombolUbah(q, "utama")));
   } else if (alasan === "not_found") {
-    judul = el("h2", {}, "Tidak ditemukan dalam peraturan yang dicakup");
+    judul = el("h2", {}, adaTerdekat ? "Jawaban pasti tidak ditemukan" : "Tidak ditemukan dalam peraturan yang dicakup");
     tampilkanHasil("", judul, ditanya(q),
-      el("p", {}, "Tidak ada pasal yang menjawab pertanyaan ini. Aturannya mungkin tetap ada di peraturan lain yang belum dicakup."),
+      el("p", {}, adaTerdekat
+        ? "Jangkar tidak dapat memastikan jawabannya. Periksa pasal yang paling mendekati; aturannya juga bisa ada di peraturan lain yang belum dicakup."
+        : "Aturannya mungkin tetap ada di peraturan lain yang belum dicakup."),
       el("h3", {}, "Yang bisa Anda lakukan"),
       langkah(
         "Pakai istilah peraturan, misalnya “baju penolong” dan bukan “pelampung”.",
@@ -439,7 +470,7 @@ async function tanyakan(q) {
     tujuan = tampilkanGalat(q, r.kode, r.tunda, r.pesan);
   }
   gambarRiwayat(r?.jawaban ? riwayat[0] : null);
-  if (ikut) fokus(tujuan);
+  if (ikut) fokusHasil(tujuan);
   else kabarkan(tujuan.textContent);
 }
 
@@ -448,7 +479,7 @@ async function tanyakan(q) {
 const riwayat = [];
 
 function tampilkanCatatan({ q, jawaban }, baru) {
-  return jawaban.refused ? tampilkanPenolakan(q, jawaban.refusal_reason) : tampilkanJawaban(q, jawaban, baru);
+  return jawaban.refused ? tampilkanPenolakan(q, jawaban.refusal_reason, jawaban.related) : tampilkanJawaban(q, jawaban, baru);
 }
 
 function keteranganRiwayat({ jawaban }) {
@@ -467,7 +498,7 @@ function gambarRiwayat(aktif) {
     const b = tombol(c.q, () => {
       const tujuan = tampilkanCatatan(c, false);
       gambarRiwayat(c);
-      fokus(tujuan);
+      fokusHasil(tujuan);
     });
     b.append(el("span", {}, keteranganRiwayat(c)));
     b.disabled = Boolean(berjalan);

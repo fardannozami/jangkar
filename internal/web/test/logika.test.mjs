@@ -84,6 +84,9 @@ test("jawaban tanpa sitasi lengkap ditolak", () => {
     assert.equal(L.bacaJawaban(x), null);
   }
   assert.equal(L.bacaJawaban({ refused: true, refusal_reason: "not_found" }).refused, true);
+  const dekat = L.bacaJawaban({ refused: true, related: [{ ...sitasi, quote: undefined }, { path: "x" }] }).related;
+  assert.equal(dekat.length, 1);
+  assert.deepEqual(dekat[0].kutipan, []);
 });
 
 test("Retry-After detik, tanggal, dan nilai rusak", () => {

@@ -176,7 +176,14 @@ const perubahan = (v) => larik(v).filter((p) => p && teks(p.regulation));
  */
 export function bacaJawaban(d) {
   if (!d || typeof d !== "object") return null;
-  if (d.refused === true) return { refused: true, refusal_reason: d.refusal_reason };
+  if (d.refused === true) {
+    const dekat = larik(d.related).filter((s) => s && teks(s.regulation) && teks(s.path) && teks(s.provision_text));
+    return {
+      refused: true,
+      refusal_reason: d.refusal_reason,
+      related: dekat.map((s) => ({ ...s, kutipan: [], amended_by: perubahan(s.amended_by) })),
+    };
+  }
   if (d.refused !== false || !teks(d.text) || !d.text.trim()) return null;
   const sitasi = larik(d.citations);
   const lengkap = (s) => s && teks(s.regulation) && teks(s.path) &&
