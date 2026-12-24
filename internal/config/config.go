@@ -1,6 +1,12 @@
 package config
 
-import "os"
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+)
 
 type Config struct {
 	HTTPAddr    string
@@ -8,18 +14,80 @@ type Config struct {
 	OllamaURL   string
 	ChatModel   string
 	EmbedModel  string
-	RerankURL   string
+	RerankURL   string // empty disables reranking
+
+	RetrieveCandidates int
+	RetrieveTopK       int
+	RerankMinScore     float64
+
+	AskTimeout       time.Duration
+	MaxConcurrentAsk int
+	RatePerMinute    int
+	TrustProxy       bool // take the client address from X-Forwarded-For
+	QueryLog         bool
+	QueryLogDays     int
+
+	TelegramToken string
 }
 
-func Load() Config {
-	return Config{
-		HTTPAddr:    env("HTTP_ADDR", ":8080"),
+func Load() (Config, error) {
+	var errs []error
+	number := func(key string, fallback float64) float64 {
+		v := os.Getenv(key)
+		if v == "" {
+			return fallback
+		}
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %q is not a number", key, v))
+		}
+		return n
+	}
+	positive := func(key string, fallback int) int {
+		n := int(number(key, float64(fallback)))
+		if n < 1 {
+			errs = append(errs, fmt.Errorf("%s must be at least 1", key))
+		}
+		return n
+	}
+	boolean := func(key string, fallback bool) bool {
+		v := os.Getenv(key)
+		if v == "" {
+			return fallback
+		}
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %q is not true or false", key, v))
+		}
+		return b
+	}
+
+	rerank, set := os.LookupEnv("RERANK_URL")
+	if !set {
+		rerank = "http://localhost:8081"
+	}
+	cfg := Config{
+		HTTPAddr:    env("HTTP_ADDR", "127.0.0.1:8080"),
 		DatabaseURL: env("DATABASE_URL", "postgres://jangkar:jangkar@localhost:5432/jangkar?sslmode=disable"),
 		OllamaURL:   env("OLLAMA_URL", "http://localhost:11434"),
 		ChatModel:   env("CHAT_MODEL", "qwen3:1.7b"),
 		EmbedModel:  env("EMBED_MODEL", "bge-m3"),
-		RerankURL:   env("RERANK_URL", "http://localhost:8081"),
+		RerankURL:   rerank,
+
+		RetrieveCandidates: positive("RETRIEVE_CANDIDATES", 20),
+		RetrieveTopK:       positive("RETRIEVE_TOP_K", 5),
+		RerankMinScore:     number("RERANK_MIN_SCORE", -2),
+
+		AskTimeout:       time.Duration(positive("ASK_TIMEOUT_SECONDS", 180)) * time.Second,
+		MaxConcurrentAsk: positive("MAX_CONCURRENT_ASK", 2),
+		RatePerMinute:    positive("RATE_PER_MINUTE", 10),
+		TrustProxy:       boolean("TRUST_PROXY", false),
+		QueryLog:         boolean("QUERY_LOG", true),
+		QueryLogDays:     positive("QUERY_LOG_DAYS", 90),
+
+		TelegramToken: os.Getenv("TELEGRAM_BOT_TOKEN"),
 	}
+	return cfg, errors.Join(errs...)
 }
 
 func env(key, fallback string) string {
