@@ -1,0 +1,46 @@
+# Public site with HTTPS. Needs DOMAIN in .env, a DNS record for it, and ports 80
+# and 443 open:
+#   docker compose -f docker-compose.yml -f compose.public.yml --profile app up -d
+services:
+  app:
+    environment:
+      TRUST_PROXY: "true" # only Caddy can reach the app
+    ports: !reset []
+    restart: unless-stopped
+
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+
+  ollama:
+    ports: !reset []
+    restart: unless-stopped
+
+  reranker:
+    ports: !reset []
+    restart: unless-stopped
+
+  caddy:
+    profiles: [app]
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      DOMAIN: ${DOMAIN:?set the public host name}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  caddy:

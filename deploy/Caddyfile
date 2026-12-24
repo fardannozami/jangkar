@@ -1,0 +1,10 @@
+# HTTPS for the public site. Caddy gets and renews the certificate by itself and
+# replaces any X-Forwarded-For sent by the visitor.
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 64KB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:8080
+}
