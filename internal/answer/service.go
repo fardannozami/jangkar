@@ -182,7 +182,9 @@ func feedback(problems []citation.Problem) string {
 			parts = append(parts, fmt.Sprintf("Kutipan dari %s tidak sama kata demi kata dengan teks aslinya.", src))
 		case citation.EmptyText:
 			parts = append(parts, `"text" kosong.`)
-		case citation.UngroundedNumber, citation.UngroundedPasal:
+		case citation.CutNegation:
+			parts = append(parts, fmt.Sprintf("Kutipan dari %s menghilangkan kata seperti \"tidak\" tepat di depannya.", src))
+		case citation.UngroundedNegation, citation.UngroundedNumber, citation.UngroundedPasal:
 			parts = append(parts, fmt.Sprintf("%q di dalam jawaban tidak ada di ketentuan yang dikutip.", p.Detail))
 		}
 	}

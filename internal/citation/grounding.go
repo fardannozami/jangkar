@@ -1,0 +1,128 @@
+package citation
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var (
+	reNumber     = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
+	rePasal      = regexp.MustCompile(`\bpasal \d+[a-z]?\b(?: ayat \(\d+[a-z]?\))?`)
+	reAyat       = regexp.MustCompile(`\bayat \(\d+[a-z]?\)`)
+	reNoDuty     = regexp.MustCompile(`\btidak (wajib|harus|perlu|diwajibkan|diharuskan)\b`)
+	reNoDutyLaw  = regexp.MustCompile(`\b(tidak (wajib|harus|perlu|diwajibkan|diharuskan|berlaku|termasuk)|dikecualikan|pengecualian|kecuali|dibebaskan)\b`)
+	reNegatedEnd = regexp.MustCompile(`\b(tidak|bukan|belum|tanpa|jangan|kecuali|dilarang) $`)
+)
+
+// grounding lists statements in text that the evidence does not contain. Both
+// are normalised. It cannot prove that the text is right; it catches mistakes
+// that code can recognise with certainty.
+func grounding(question, text, evidence string) []Problem {
+	var out []Problem
+	add := func(kind ProblemKind, detail string) {
+		out = append(out, Problem{Kind: kind, Detail: detail})
+	}
+
+	known := map[string]bool{}
+	for _, n := range reNumber.FindAllString(evidence, -1) {
+		known[n] = true
+	}
+	for _, w := range spelledNumbers(evidence) {
+		known[strconv.Itoa(w.value)] = true
+	}
+	// Ship sizes in the question describe the asker's ship, so an answer may
+	// repeat them. Any other figure in a question may be the very thing the
+	// asker got wrong ("Benarkah batasnya 30 hari?").
+	tonnage := map[string]bool{}
+	for _, at := range reNumber.FindAllStringIndex(question, -1) {
+		if isTonnage(question, at) {
+			tonnage[question[at[0]:at[1]]] = true
+		}
+	}
+	for _, at := range reNumber.FindAllStringIndex(text, -1) {
+		if n := text[at[0]:at[1]]; !known[n] && !(tonnage[n] && isTonnage(text, at)) {
+			add(UngroundedNumber, n)
+		}
+	}
+	for _, w := range spelledNumbers(text) {
+		if !known[strconv.Itoa(w.value)] && !containsWords(evidence, w.text) {
+			add(UngroundedNumber, w.text)
+		}
+	}
+
+	for _, ref := range append(rePasal.FindAllString(text, -1), reAyat.FindAllString(text, -1)...) {
+		if !containsWords(evidence, ref) {
+			add(UngroundedPasal, ref)
+		}
+	}
+	if m := reNoDuty.FindString(text); m != "" && !reNoDutyLaw.MatchString(evidence) {
+		add(UngroundedNegation, m)
+	}
+	return out
+}
+
+// isTonnage reports whether the number at the given position reads "30 GT" or "GT 30".
+func isTonnage(s string, at []int) bool {
+	return strings.HasPrefix(strings.TrimLeft(s[at[1]:], " "), "gt") || strings.HasSuffix(strings.TrimRight(s[:at[0]], " "), "gt")
+}
+
+type spelled struct {
+	text  string
+	value int
+}
+
+var units = map[string]int{"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "tujuh": 7,
+	"delapan": 8, "sembilan": 9, "sepuluh": 10, "sebelas": 11, "seratus": 100, "seribu": 1000}
+
+// spelledNumbers finds numbers written as words below one million. A lone
+// "satu" is skipped: it is usually an article ("salah satu", "satu kapal").
+func spelledNumbers(s string) []spelled {
+	var out []spelled
+	var run []string
+	total, part, last := 0, 0, 0
+	flush := func() {
+		if text := strings.Join(run, " "); text != "" && text != "satu" {
+			out = append(out, spelled{text, total + part + last})
+		}
+		run, total, part, last = nil, 0, 0, 0
+	}
+	for _, w := range reWord.FindAllString(s, -1) {
+		if v, ok := units[w]; ok {
+			if last != 0 || w == "seribu" && part != 0 { // "dua tiga" are two numbers
+				flush()
+			}
+			switch {
+			case v >= 1000:
+				total = v
+			case v >= 100:
+				part = v
+			default:
+				last = v
+			}
+			run = append(run, w)
+			continue
+		}
+		scale := map[string]int{"belas": 0, "puluh": 10, "ratus": 100, "ribu": 1000}
+		mul, ok := scale[w]
+		if !ok || len(run) == 0 {
+			flush()
+			continue
+		}
+		switch w {
+		case "belas":
+			part += 10 + last
+		case "ribu":
+			total = (part + last) * mul
+			part = 0
+		default:
+			part += last * mul
+		}
+		last = 0
+		run = append(run, w)
+	}
+	flush()
+	return out
+}
+
+var reWord = regexp.MustCompile(`[\p{L}\p{N}]+`)

@@ -5,7 +5,6 @@ package citation
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,6 +40,10 @@ const (
 	UngroundedNumber ProblemKind = "ungrounded_number"
 	// UngroundedPasal: the answer names an article that is not among its sources.
 	UngroundedPasal ProblemKind = "ungrounded_pasal"
+	// UngroundedNegation: the answer denies a duty, but no source has an exception.
+	UngroundedNegation ProblemKind = "ungrounded_negation"
+	// CutNegation: the quote starts right after a "tidak" or "dilarang".
+	CutNegation ProblemKind = "cut_negation"
 )
 
 type Problem struct {
@@ -72,8 +75,8 @@ func Verify(a Answer, retrieved []domain.Provision) Result {
 	return VerifyQuestion("", a, retrieved)
 }
 
-// VerifyQuestion is Verify, but the answer may also repeat figures and articles
-// that appear in the question ("kapal 30 GT").
+// VerifyQuestion is Verify, but the answer may also repeat the size of the ship
+// in the question ("kapal 30 GT").
 func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Result {
 	var res Result
 	if a.Refused {
@@ -92,7 +95,7 @@ func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Res
 		byKey[key(p.Regulation, p.Path())] = p
 	}
 
-	sources := []string{question}
+	var sources []string
 	for _, c := range a.Citations {
 		p, ok := byKey[key(c.Regulation, c.Path)]
 		text, quote := normalize(p.Text), normalize(c.Quote)
@@ -103,6 +106,8 @@ func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Res
 			add(EmptyQuote, c, "")
 		case !containsWords(text, quote):
 			add(QuoteMismatch, c, "")
+		case cutsNegation(text, quote):
+			add(CutNegation, c, "")
 		case len(strings.Fields(quote)) < minQuoteWords && quote != text:
 			add(QuoteTooShort, c, "")
 		default:
@@ -118,45 +123,62 @@ func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Res
 		return res
 	}
 	evidence := normalize(strings.Join(sources, " \n "))
-	known := map[string]bool{}
-	for _, n := range reNumber.FindAllString(evidence, -1) {
-		known[n] = true
-	}
-	for _, n := range reNumber.FindAllString(a.Text, -1) {
-		if !known[n] {
-			add(UngroundedNumber, Citation{}, n)
-		}
-	}
-	for _, ref := range rePasal.FindAllString(normalize(a.Text), -1) {
-		if !containsWords(evidence, ref) {
-			add(UngroundedPasal, Citation{}, ref)
-		}
-	}
+	res.Problems = grounding(normalize(question), normalize(a.Text), evidence)
 	return res
 }
 
-var (
-	reNumber = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
-	rePasal  = regexp.MustCompile(`\bpasal \d+[a-z]?\b`)
-)
-
 // containsWords reports whether sub occurs in s without cutting a word or
 // number in half: "5 meter" must not match inside "15 meter".
-func containsWords(s, sub string) bool {
-	for from := 0; from <= len(s); {
-		i := strings.Index(s[from:], sub)
-		if i < 0 {
+func containsWords(s, sub string) bool { return len(occurrences(s, sub)) > 0 }
+
+// cutsNegation reports whether every occurrence of quote directly follows a
+// negation, which turns the meaning around.
+func cutsNegation(text, quote string) bool {
+	for _, at := range occurrences(text, quote) {
+		if !reNegatedEnd.MatchString(text[:at]) {
 			return false
 		}
-		start, end := from+i, from+i+len(sub)
-		before, _ := utf8.DecodeLastRuneInString(s[:start])
-		after, _ := utf8.DecodeRuneInString(s[end:])
-		first, size := utf8.DecodeRuneInString(sub)
-		last, _ := utf8.DecodeLastRuneInString(sub)
-		if !(isWord(before) && isWord(first)) && !(isWord(last) && isWord(after)) {
-			return true
+	}
+	return true
+}
+
+// occurrences returns where sub occurs in s as whole words and numbers.
+func occurrences(s, sub string) []int {
+	if sub == "" {
+		return nil
+	}
+	var out []int
+	for from := 0; from < len(s); {
+		i := strings.Index(s[from:], sub)
+		if i < 0 {
+			break
 		}
+		start := from + i
+		if !splitsToken(s, start) && !splitsToken(s, start+len(sub)) {
+			out = append(out, start)
+		}
+		_, size := utf8.DecodeRuneInString(s[start:])
 		from = start + size
+	}
+	return out
+}
+
+// splitsToken reports whether position i is inside a word or a number, counting
+// "2,5" and "300.000.000" as one number.
+func splitsToken(s string, i int) bool {
+	before, n := utf8.DecodeLastRuneInString(s[:i])
+	after, m := utf8.DecodeRuneInString(s[i:])
+	if isWord(before) && isWord(after) {
+		return true
+	}
+	sep := func(r rune) bool { return r == '.' || r == ',' }
+	if sep(after) && unicode.IsDigit(before) {
+		next, _ := utf8.DecodeRuneInString(s[i+m:])
+		return unicode.IsDigit(next)
+	}
+	if sep(before) && unicode.IsDigit(after) {
+		prev, _ := utf8.DecodeLastRuneInString(s[:i-n])
+		return unicode.IsDigit(prev)
 	}
 	return false
 }

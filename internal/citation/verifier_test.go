@@ -120,3 +120,53 @@ func TestVerify(t *testing.T) {
 		})
 	}
 }
+
+// Every case here passed an earlier version of the verifier.
+func TestVerifyMisleading(t *testing.T) {
+	law := []domain.Provision{{Regulation: "R", Pasal: "7", Ayat: "1", Text: "Pemilik wajib melapor paling lambat 7 (tujuh) hari. " +
+		"Izin tidak diberikan kepada pemilik kapal. Jarak paling dekat 2,5 meter dari dasar. Denda paling banyak Rp300.000.000,00 (tiga ratus juta rupiah)."}}
+	const report = "wajib melapor paling lambat 7 (tujuh) hari"
+	tests := []struct {
+		name, question, quote, text string
+		want                        ProblemKind // empty when valid
+	}{
+		{"truncated amount", "", "denda paling banyak Rp300", "Ada denda.", QuoteMismatch},
+		{"truncated decimal", "", "5 meter dari dasar", "Ada jarak.", QuoteMismatch},
+		{"amount without its start", "", "000.000,00 (tiga ratus juta rupiah)", "Ada denda.", QuoteMismatch},
+		{"whole amount", "", "denda paling banyak Rp300.000.000,00", "Paling banyak Rp300.000.000,00.", ""},
+		{"false figure in the question", "Benarkah 30 hari?", report, "Ya, 30 hari.", UngroundedNumber},
+		{"ship size in the question", "Kapal 30 GT wajib lapor?", report, "Kapal 30 GT wajib melapor dalam 7 hari.", ""},
+		{"ship size reused as a deadline", "Kapal 30 GT wajib lapor?", report, "Dalam 30 hari.", UngroundedNumber},
+		{"spelled-out figure", "", report, "Batasnya tiga puluh hari.", UngroundedNumber},
+		{"right spelled-out figure", "", report, "Batasnya tujuh hari.", ""},
+		{"wrong ayat", "", report, "Lihat Pasal 7 ayat (7).", UngroundedPasal},
+		{"right ayat", "", report, "Lihat Pasal 7 ayat (1).", ""},
+		{"denied duty", "", report, "Pemilik tidak wajib melapor.", UngroundedNegation},
+		{"quote without its negation", "", "diberikan kepada pemilik kapal", "Izin diberikan.", CutNegation},
+		{"quote with its negation", "", "tidak diberikan kepada pemilik kapal", "Izin tidak diberikan.", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := VerifyQuestion(tt.question, Answer{Text: tt.text, Citations: []Citation{{"R", "Pasal 7 ayat (1)", tt.quote}}}, law)
+			var got ProblemKind
+			if len(res.Problems) > 0 {
+				got = res.Problems[0].Kind
+			}
+			if got != tt.want {
+				t.Errorf("problems = %v, want %q", res.Problems, tt.want)
+			}
+		})
+	}
+}
+
+func TestSpelledNumbers(t *testing.T) {
+	for in, want := range map[string]int{"tiga puluh lima": 35, "dua belas": 12, "seratus dua puluh": 120,
+		"lima ratus": 500, "dua ribu dua puluh empat": 2024, "sebelas": 11} {
+		if got := spelledNumbers("batas " + in + " hari"); len(got) != 1 || got[0].value != want || got[0].text != in {
+			t.Errorf("%s = %v, want %d", in, got, want)
+		}
+	}
+	if got := spelledNumbers("salah satu kapal"); len(got) != 0 {
+		t.Errorf("lone satu = %v", got)
+	}
+}
