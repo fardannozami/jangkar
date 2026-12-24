@@ -59,7 +59,7 @@ Requirements: Go 1.27+ and Docker. `pdftotext` (poppler-utils) only to ingest PD
 ```sh
 cp .env.example .env
 make up        # postgres + pgvector, ollama, reranker (downloads about 1 GB)
-make models    # pull bge-m3 and qwen3:1.7b (2.6 GB)
+make models    # pull bge-m3 and qwen3:4b (3.7 GB)
 make ingest    # create the schema, load and embed the corpus; minutes on CPU
 make run       # http://localhost:8080
 ```
@@ -117,6 +117,27 @@ chunk is not used.
    rewrites or revokes disappears from `chunks_citable`, and the new wording is cited from
    the amending regulation. The graph refers to articles by name, so loading the amended
    regulation again cannot bring old text back.
+
+## Evaluation
+
+`make eval` runs `eval/golden.jsonl`: 32 questions the corpus answers and 10 it does not.
+Measured on 25 December 2026 with the stock models:
+
+| | Qwen3 4B (default) | Qwen3 1.7B |
+| --- | --- | --- |
+| Expected provision among the top 5 retrieved | 30 of 32 | 30 of 32 |
+| Questions answered | 30 of 32 | 15 of 32 |
+| Answers that cite the expected provision | 28 of 30 | 9 of 15 |
+| Citations that point to an expected provision | 53% | 39% |
+| Unanswerable questions refused | 10 of 10 | 9 of 10 |
+| Median / slowest answer | 31 s / 67 s | 11 s / 28 s |
+
+- The set is small, and the reranker threshold was chosen on the same questions. Expect
+  lower numbers on new ones.
+- The score checks which provision is cited, not whether the summary is worded correctly.
+- Times are from a laptop with an RTX 3050 (4 GB). They were not measured on a CPU;
+  expect them to be much slower there.
+- `CHAT_MODEL=qwen3:1.7b` is faster but refuses about half of the questions it could answer.
 
 ## Privacy and operation
 

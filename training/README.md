@@ -1,7 +1,8 @@
 # Fine-tuning
 
 **The fine-tuning has not been run.** There is no fine-tuned model and there are no
-results yet. The service uses the stock `qwen3:1.7b`. The dataset generator is tested;
+results yet. The service uses the stock `qwen3:4b`; the notebook tunes the
+smaller `Qwen3-1.7B`, which does much worse untuned (see the evaluation in `README.md`). The dataset generator is tested;
 the notebook was checked against the documentation and source of its pinned libraries,
 but not executed on a GPU.
 
