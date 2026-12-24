@@ -166,6 +166,9 @@ func load(ctx context.Context, dir string, e Entry) (Document, error) {
 		d.Amends[target] = domain.Amendment{Tipe: tipe, Changes: a.Changes}
 	}
 
+	if !filepath.IsLocal(e.File) {
+		return Document{}, fmt.Errorf("file %q is outside the manifest directory", e.File)
+	}
 	text, err := readText(ctx, filepath.Join(dir, e.File), e.SHA256)
 	if err != nil {
 		return Document{}, err
