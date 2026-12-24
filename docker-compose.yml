@@ -55,6 +55,15 @@ services:
       RERANK_URL: http://reranker:8080
       CHAT_MODEL: ${CHAT_MODEL:-qwen3:1.7b}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      RETRIEVE_CANDIDATES: ${RETRIEVE_CANDIDATES:-}
+      RETRIEVE_TOP_K: ${RETRIEVE_TOP_K:-}
+      RERANK_MIN_SCORE: ${RERANK_MIN_SCORE:-}
+      ASK_TIMEOUT_SECONDS: ${ASK_TIMEOUT_SECONDS:-}
+      MAX_CONCURRENT_ASK: ${MAX_CONCURRENT_ASK:-}
+      RATE_PER_MINUTE: ${RATE_PER_MINUTE:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      QUERY_LOG: ${QUERY_LOG:-}
+      QUERY_LOG_DAYS: ${QUERY_LOG_DAYS:-}
     ports:
       - "127.0.0.1:8080:8080"
     read_only: true
@@ -73,6 +82,9 @@ services:
     build: .
     command: ["migrate"]
     environment: *app-env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       postgres:
         condition: service_healthy
