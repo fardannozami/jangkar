@@ -28,7 +28,10 @@ type Options struct {
 	ValRegulations  []string // held out for validation; must exist in the input
 	GoldenQuestions []string // evaluation questions that must not appear
 	MaxDistractors  int      // per example; 0 means 4
-	RefusalRatio    float64  // share of examples that are refusals, in [0, 1)
+	// GoldenSources are the provisions (see SourceKey) that answer golden
+	// questions. They are left out of the training split altogether.
+	GoldenSources map[string]bool
+	RefusalRatio  float64 // share of examples that are refusals, in [0, 1)
 }
 
 // Example is one JSONL line in the chat format the notebook reads.
@@ -68,6 +71,9 @@ type candidate struct {
 	source *unit
 }
 
+// SourceKey identifies a provision in Options.GoldenSources.
+func SourceKey(regulation, path string) string { return regulation + "|" + path }
+
 // Generate builds training and validation examples. Regulations are never
 // shared between the two. The same input and options give the same output.
 func Generate(provisions []domain.Provision, opts Options) (train, val []Example, err error) {
@@ -94,6 +100,9 @@ func Generate(provisions []domain.Provision, opts Options) (train, val []Example
 	}
 	var trainP, valP []domain.Provision
 	for _, p := range provisions {
+		if opts.GoldenSources[SourceKey(p.Regulation, p.Path())] && !held[regKey(p.Regulation)] {
+			continue
+		}
 		if held[regKey(p.Regulation)] {
 			valP = append(valP, p)
 		} else {

@@ -319,9 +319,12 @@ func runDataset(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts := dataset.Options{Seed: *seed, MaxDistractors: *distractors, RefusalRatio: *refusals}
+	opts := dataset.Options{Seed: *seed, MaxDistractors: *distractors, RefusalRatio: *refusals, GoldenSources: map[string]bool{}}
 	for _, c := range cases {
 		opts.GoldenQuestions = append(opts.GoldenQuestions, c.Question)
+		for _, e := range c.Expected {
+			opts.GoldenSources[dataset.SourceKey(e.Regulation, e.Path)] = true
+		}
 	}
 	for _, v := range strings.Split(*val, ",") {
 		id, err := domain.ParseRegulationID(strings.TrimSpace(v))
