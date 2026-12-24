@@ -1,8 +1,15 @@
-.PHONY: up down models test test-db migrate ingest run eval fmt
+.PHONY: env up down models test test-db migrate ingest run eval fmt
 
 # Settings from .env, when it exists.
 -include .env
 export
+
+# Create .env with random database passwords.
+env:
+	@test ! -e .env || { echo ".env already exists"; exit 1; }
+	@umask 077; random() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }; \
+		sed -e "s/CHANGE_ME_OWNER/$$(random)/" -e "s/CHANGE_ME_APP/$$(random)/" .env.example > .env
+	@echo "wrote .env"
 
 up:
 	docker compose up -d

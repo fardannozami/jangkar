@@ -1,11 +1,12 @@
 # Ports are published on localhost only: none of these services has real
 # authentication. `docker compose --profile app up` also runs Jangkar itself.
+# Passwords come from .env; `make env` creates one with random values.
 services:
   postgres:
     image: pgvector/pgvector:0.8.7-pg17
     environment:
       POSTGRES_USER: jangkar
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jangkar}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?missing, run make env}"
       POSTGRES_DB: jangkar
     ports:
       - "127.0.0.1:5432:5432"
@@ -50,7 +51,8 @@ services:
     build: .
     environment: &app-env
       HTTP_ADDR: 0.0.0.0:8080
-      DATABASE_URL: postgres://jangkar:${POSTGRES_PASSWORD:-jangkar}@postgres:5432/jangkar?sslmode=disable
+      # Limited role: this container never sees the owner's password.
+      APP_DATABASE_URL: &app-db "postgres://jangkar_app:${APP_DB_PASSWORD:?missing, run make env}@postgres:5432/jangkar?sslmode=disable"
       OLLAMA_URL: http://ollama:11434
       RERANK_URL: http://reranker:8080
       CHAT_MODEL: ${CHAT_MODEL:-qwen3:4b}
@@ -77,17 +79,45 @@ services:
       reranker:
         condition: service_started
 
+  # Creates the schema and the limited role. It is the only service that connects as
+  # the owner, so it also loads the corpus:
+  #   docker compose --profile app run --rm migrate ingest
   migrate:
-    profiles: [app]
+    profiles: [app, telegram]
     build: .
     command: ["migrate"]
-    environment: *app-env
+    environment:
+      DATABASE_URL: "postgres://jangkar:${POSTGRES_PASSWORD:?missing, run make env}@postgres:5432/jangkar?sslmode=disable"
+      APP_DATABASE_URL: *app-db
+      OLLAMA_URL: http://ollama:11434
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     depends_on:
       postgres:
         condition: service_healthy
+
+  telegram:
+    profiles: [telegram]
+    build: .
+    command: ["telegram"]
+    environment:
+      <<: *app-env
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    restart: unless-stopped
+    healthcheck:
+      disable: true # the bot has no HTTP server
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_started
+      reranker:
+        condition: service_started
 
 volumes:
   pgdata:
