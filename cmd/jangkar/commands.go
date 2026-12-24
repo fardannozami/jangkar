@@ -120,9 +120,16 @@ func runParse(_ context.Context, args []string) error {
 		return err
 	}
 	defer f.Close()
-	provisions, err := parser.Parse(f, *reg)
+	id, err := domain.ParseRegulationID(*reg)
 	if err != nil {
 		return err
+	}
+	provisions, err := parser.Parse(f, id.String())
+	if err != nil {
+		return err
+	}
+	if len(provisions) == 0 {
+		return errors.New("no provisions found: the input must be text, and scanned PDFs need OCR first")
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)
@@ -190,8 +197,12 @@ func runServe(ctx context.Context, _ []string) error {
 		MaxHeaderBytes:    16 << 10,
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
-	slog.Info("jangkar listening", "addr", a.cfg.HTTPAddr)
+	ln, err := net.Listen("tcp", a.cfg.HTTPAddr)
+	if err != nil {
+		return err
+	}
+	go func() { errc <- srv.Serve(ln) }()
+	slog.Info("jangkar listening", "addr", ln.Addr().String())
 	select {
 	case err := <-errc:
 		return err
@@ -255,7 +266,7 @@ func runEval(ctx context.Context, args []string) error {
 	}
 	rep, err := eval.Run(ctx, cases, a.retriever, tracer, func(o eval.Outcome) {
 		slog.Info("case", "id", o.Case.ID, "must_refuse", o.Case.MustRefuse, "hit", o.Hit, "top_score", o.TopScore,
-			"refused", o.Refused, "reason", o.Reason, "cited_hit", o.CitedHit, "ms", o.LatencyMS, "err", o.Err)
+			"refused", o.Refused, "reason", o.Reason, "cited_hit", o.CitedHit, "ms", o.LatencyMS, "text", o.Text, "cited", o.Cited, "err", o.Err)
 	})
 	if err != nil {
 		return err
