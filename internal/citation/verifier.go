@@ -20,8 +20,8 @@ type Citation struct {
 // Answer is the structured output the model is asked to produce.
 type Answer struct {
 	Refused   bool       `json:"refused"`
+	Citations []Citation `json:"citations"` // before Text: the model quotes first, then answers
 	Text      string     `json:"text"`
-	Citations []Citation `json:"citations"`
 }
 
 type ProblemKind string
