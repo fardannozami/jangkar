@@ -55,8 +55,21 @@ JOIN amendments later ON later.target_reg_id = mine.target_reg_id
     AND later.target_pasal = p.target_pasal
 JOIN regulations src ON src.id = later.source_reg_id
 WHERE p.target_pasal <> ''
-  AND (src.tahun, nomor_int(src.nomor)) >= (own.tahun, nomor_int(own.nomor))
-  AND (later.target_ayat = '' OR p.ayat = '' OR later.target_ayat = p.ayat);
+  -- Numbers only order regulations of one kind. Two kinds in the same year
+  -- supersede each other, so neither wording is used.
+  AND (src.tahun > own.tahun OR src.tahun = own.tahun
+       AND (src.jenis <> own.jenis OR nomor_int(src.nomor) >= nomor_int(own.nomor)))
+  AND (later.target_ayat = '' OR p.ayat = '' OR later.target_ayat = p.ayat)
+UNION
+-- The article belongs to a regulation that was itself revoked as a whole.
+SELECT p.id
+FROM provisions p
+JOIN amendments mine ON mine.source_reg_id = p.regulation_id AND mine.target_pasal = ''
+JOIN regulations base ON base.id = mine.target_reg_id
+WHERE p.target_pasal <> ''
+  AND (base.status = 'dicabut' OR EXISTS (
+      SELECT 1 FROM amendments a
+      WHERE a.target_reg_id = base.id AND a.target_pasal = '' AND a.tipe = 'mencabut'));
 
 -- Chunks that may be cited: the regulation was checked and is in force, and the
 -- provision still has its current wording. Always query this, never `chunks`.
