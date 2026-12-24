@@ -42,7 +42,7 @@ const (
 	msgFailed       = "Terjadi gangguan, pertanyaan belum bisa dijawab. Silakan coba lagi nanti."
 	msgRestarting   = "Layanan sedang dimulai ulang. Silakan kirim ulang pertanyaan Anda sebentar lagi."
 	msgNotFound     = "Jawabannya tidak ditemukan dalam regulasi yang tersedia di Jangkar. Ini tidak berarti aturannya tidak ada."
-	msgUnverified   = "Jawaban ditahan karena kutipannya tidak lolos pemeriksaan terhadap teks peraturan. Coba tanyakan dengan kata lain."
+	msgUnverified   = "Jawaban ditahan karena tidak lolos pemeriksaan terhadap teks peraturan. Coba tanyakan dengan kata lain."
 )
 
 // span is a run of text with at most one style. Splitting works on spans, so
@@ -60,15 +60,30 @@ func render(r answer.Response) []span {
 		if !r.Refused || r.RefusalReason == answer.ReasonUnverified {
 			msg = msgUnverified
 		}
-		return []span{{text: msg + "\n\n"}, {text: disclaimer, tag: "i"}}
+		out := []span{{text: msg + "\n\n"}}
+		if len(r.Related) > 0 {
+			out = append(out, span{text: "Pasal yang paling mendekati", tag: "b"}, span{text: " (belum tentu menjawab)\n"})
+			out = append(out, provisions(r.Related)...)
+			out = append(out, span{text: "\n"})
+		}
+		return append(out, span{text: disclaimer, tag: "i"})
 	}
 
 	out := []span{{text: strings.TrimSpace(r.Text) + "\n\n"}, {text: "Dasar hukum", tag: "b"}, {text: "\n"}}
-	for i, c := range r.Citations {
+	out = append(out, provisions(r.Citations)...)
+	return append(out, span{text: "\n"}, span{text: disclaimer, tag: "i"})
+}
+
+func provisions(list []answer.CitedProvision) []span {
+	var out []span
+	for i, c := range list {
 		out = append(out,
 			span{text: fmt.Sprintf("\n%d. ", i+1)},
 			span{text: c.Regulation + ", " + c.Path, tag: "b"},
-			span{text: "\n“" + strings.TrimSpace(c.Quote) + "”\n"})
+			span{text: "\n"})
+		if q := strings.TrimSpace(c.Quote); q != "" {
+			out = append(out, span{text: "“" + q + "”\n"})
+		}
 		// The quote may leave out a condition, so show the whole provision.
 		if full := strings.TrimSpace(c.ProvisionText); full != "" && len([]rune(full)) <= maxFullText &&
 			!strings.EqualFold(strings.Join(strings.Fields(full), " "), strings.Join(strings.Fields(c.Quote), " ")) {
@@ -83,7 +98,7 @@ func render(r answer.Response) []span {
 			out = append(out, span{text: "Naskah resmi", href: u.String()}, span{text: "\n"})
 		}
 	}
-	return append(out, span{text: "\n"}, span{text: disclaimer, tag: "i"})
+	return out
 }
 
 func statusLine(c answer.CitedProvision) string {
