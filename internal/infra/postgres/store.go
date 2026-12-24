@@ -33,7 +33,11 @@ func Open(ctx context.Context, url string) (*Store, error) {
 
 func (s *Store) Close() { s.pool.Close() }
 
-func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+// Ping fails when the database is down or has no schema yet.
+func (s *Store) Ping(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `SELECT 1 FROM chunks_citable LIMIT 0`)
+	return err
+}
 
 // UpsertRegulation writes metadata and returns the stored content hash.
 func (s *Store) UpsertRegulation(ctx context.Context, r domain.Regulation) (contentHash string, err error) {
