@@ -185,6 +185,7 @@ textarea[aria-invalid="true"] { border-color: var(--awas); border-width: 2px; }
 }
 .hitung { color: var(--redup); font-variant-numeric: tabular-nums; }
 .hitung.lebih { color: var(--awas); font-weight: 700; }
+.privasi { margin-top: 0.5rem; color: var(--redup); font-size: 0.9375rem; }
 .petunjuk { display: none; margin-top: 0.5rem; color: var(--redup); font-size: 0.9375rem; }
 @media (hover: hover) and (pointer: fine) { .petunjuk { display: block; } }
 
