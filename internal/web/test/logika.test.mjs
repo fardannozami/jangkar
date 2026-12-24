@@ -1,4 +1,4 @@
-// Jalankan: node --test internal/web/test   atau   bun test internal/web/test
+// Jalankan: node --test internal/web/test/*   atau   bun test internal/web/test
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as L from "../static/logika.js";
