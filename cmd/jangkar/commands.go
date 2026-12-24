@@ -86,7 +86,8 @@ func (a *app) record(ctx context.Context, t answer.Trace) {
 	}
 }
 
-// purgeLogs applies the retention period now and then daily.
+// purgeLogs applies the retention period now and then daily. It also runs when
+// logging is off, so that older rows still expire.
 func (a *app) purgeLogs(ctx context.Context) {
 	tick := time.NewTicker(24 * time.Hour)
 	defer tick.Stop()
@@ -174,9 +175,7 @@ func runServe(ctx context.Context, _ []string) error {
 		return err
 	}
 	defer a.store.Close()
-	if a.cfg.QueryLog {
-		go a.purgeLogs(ctx)
-	}
+	go a.purgeLogs(ctx)
 
 	srv := &http.Server{
 		Addr: a.cfg.HTTPAddr,
@@ -370,7 +369,9 @@ func runTelegram(ctx context.Context, _ []string) error {
 	if a.cfg.TelegramToken == "" {
 		return errors.New("TELEGRAM_BOT_TOKEN is not set")
 	}
-	return telegram.New(a.cfg.TelegramToken, a.service, telegram.WithAskTimeout(a.cfg.AskTimeout)).Run(ctx)
+	go a.purgeLogs(ctx)
+	return telegram.New(a.cfg.TelegramToken, a.service,
+		telegram.WithAskTimeout(a.cfg.AskTimeout), telegram.WithConcurrency(a.cfg.MaxConcurrentAsk, 16)).Run(ctx)
 }
 
 // runHealthcheck lets the container image check itself without a shell.
