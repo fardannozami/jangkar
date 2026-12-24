@@ -6,10 +6,10 @@ Every answer cites the exact `Pasal` and `ayat` it relies on, quotes the text ve
 and says "not found" when the regulations do not cover the question. Citations are
 checked by deterministic code, not by another model.
 
-Scope of the first version: Indonesian non-convention vessel standards (Standar Kapal
-Non-Konvensi), the safety chapters of the shipping law, and related ministerial
-regulations. All sources are public documents from peraturan.go.id and JDIH.
-IMO conventions and class rules are out of scope until their licensing is clear.
+Scope: Indonesian shipping law and ministerial regulations on ship safety, load lines,
+certification and seaworthiness. All sources are public documents from official sites,
+listed with their status evidence in [corpus/README.md](corpus/README.md). IMO conventions
+and class rules are out of scope until their licensing is clear.
 
 > Jangkar is a search aid, not legal advice. Always verify against the official text and
 > the competent authority.
@@ -27,8 +27,11 @@ IMO conventions and class rules are out of scope until their licensing is clear.
     1. hybrid retrieval: vector + full-text + trigram
     2. rerank (bge-reranker-v2-m3)
     3. LLM answer as JSON with citations
-    4. citation verifier: cited provision was retrieved and the quote matches
-       → otherwise regenerate or refuse
+    4. citation verifier: the source was retrieved, the quote is verbatim, and figures and
+       articles in the answer come from the sources
+       → otherwise retry once with feedback, then withhold the answer
+        │
+  [web UI] · [JSON API] · [Telegram bot]
 ```
 
 No Python at runtime: models are served by Ollama (chat, embeddings) and the llama.cpp
@@ -37,32 +40,52 @@ model in Colab (`training/`).
 
 | Path | What it is |
 | --- | --- |
-| `internal/parser` | Regulation text → provisions (`Pasal 12 ayat (3)`) |
+| `corpus` | Regulation texts, their status and the amendment graph (`manifest.json`) |
+| `internal/parser` | Regulation text → provisions (`Pasal 12 ayat (3)`) and changed articles |
+| `internal/ingest` | Manifest → chunks → embeddings → PostgreSQL |
+| `internal/retrieval` | Hybrid search and reranking |
+| `internal/answer` | The system prompt, verify-and-retry, refusals |
 | `internal/citation` | Deterministic citation verifier |
-| `internal/llm` | Model interfaces; the provider is a config choice |
-| `internal/infra/ollama` | Ollama client (chat, embeddings) |
-| `migrations` | PostgreSQL schema |
-| `eval` | Golden set format for the eval runner |
-| `training` | Colab T4 notebook for QLoRA fine-tuning |
+| `internal/eval`, `eval` | Eval runner and golden set |
+| `internal/dataset`, `training` | Dataset generator and Colab T4 notebook for fine-tuning |
+| `internal/infra` | Adapters: PostgreSQL, Ollama, reranker, HTTP API ([docs/api.md](docs/api.md)) |
+| `internal/web`, `internal/telegram` | Embedded web UI, Telegram bot |
+| `migrations` | PostgreSQL schema, embedded in the binary |
 
 ## Getting started
 
-Requirements: Go 1.27+, Docker, and `pdftotext` (poppler-utils).
+Requirements: Go 1.27+ and Docker. `pdftotext` (poppler-utils) only to ingest PDFs.
 
 ```sh
 cp .env.example .env
-make up        # postgres + pgvector, ollama, reranker
-make models    # pull bge-m3 and qwen3:1.7b
-make test
-
-# Parse a regulation into provisions (one JSON object per line)
-pdftotext -layout KM_65_2009.pdf km65.txt
-go run ./cmd/jangkar parse -reg "KM 65 Tahun 2009" km65.txt
+make up        # postgres + pgvector, ollama, reranker (downloads about 1 GB)
+make models    # pull bge-m3 and qwen3:1.7b (2.6 GB)
+make ingest    # create the schema, load and embed the corpus; minutes on CPU
+make run       # http://localhost:8080
 ```
+
+Other commands (`go run ./cmd/jangkar` lists them all):
+
+```sh
+make test                                  # unit tests
+make test-db                               # also the PostgreSQL tests (needs `make up`)
+make eval                                  # golden set through the whole pipeline
+go run ./cmd/jangkar eval -retrieval-only  # retrieval only, much faster
+go run ./cmd/jangkar ask "Siapa yang menetapkan tingkat keselamatan kapal?"
+TELEGRAM_BOT_TOKEN=... go run ./cmd/jangkar telegram
+docker compose --profile app up --build    # run Jangkar itself in Docker too
+```
+
+### Adding a regulation
+
+Add the text or PDF and an entry to `corpus/manifest.json`, then run `make ingest`; unchanged
+regulations are skipped. `status` needs the date it was checked on an official page, and
+without one the regulation is stored but never cited. `amends` links it to the regulations it
+changes. Articles changed in a "Pasal I" are found by the parser; list others in `changes`.
 
 ## Retrieval correctness
 
-Three rules keep answers grounded. All of them fail *closed*: when in doubt, the
+Four rules keep answers grounded. All of them fail *closed*: when in doubt, the
 chunk is not used.
 
 1. **Allowlist, not denylist.** A regulation may be cited only when
@@ -89,22 +112,40 @@ chunk is not used.
    `SET LOCAL` scopes both settings to the transaction. `hnsw.ef_search`
    (default 40) is the main speed/recall dial for unfiltered queries.
 
+4. **Outdated wording is not citable.** An article that a later regulation in the corpus
+   rewrites or revokes disappears from `chunks_citable`, and the new wording is cited from
+   the amending regulation. The graph refers to articles by name, so loading the amended
+   regulation again cannot bring old text back.
+
+## Privacy and operation
+
+- Questions and answers are stored in `query_logs` for `QUERY_LOG_DAYS` (90) days. Set
+  `QUERY_LOG=false` to store nothing. Questions are never written to the server log.
+- There is no authentication. Each client gets `RATE_PER_MINUTE` questions, and at most
+  `MAX_CONCURRENT_ASK` run at once. Behind a reverse proxy, set `TRUST_PROXY=true`, or all
+  visitors share one limit.
+- The server listens on localhost by default. Put TLS in a reverse proxy in front of it.
+
 ## Roadmap
 
-- [x] Pasal / ayat parser
+- [x] Pasal / ayat parser, including amending regulations
 - [x] Citation verifier
-- [x] Ollama client, schema, local stack
-- [ ] Ingest command: PDF → provisions → embeddings → PostgreSQL
-- [ ] Hybrid retrieval and reranking
-- [ ] Answer endpoint with verify-and-retry
-- [ ] Eval runner (recall@k, citation accuracy, refusal accuracy) gated in CI
-- [ ] Amendment graph (mengubah / mencabut) and status display
-- [ ] Training dataset generator (provisions + distractors + refusals → JSONL)
+- [x] Ingest, hybrid retrieval, reranking
+- [x] Answer endpoint with verify-and-retry
+- [x] Eval runner, with retrieval gated in CI
+- [x] Amendment graph and status display
+- [x] Training dataset generator
+- [x] Web UI and Telegram bot
+- [ ] Text of the non-convention vessel standard (annex of KM 65 Tahun 2009)
 - [ ] Fine-tuned model compared against the base model on the golden set
-- [ ] Web UI, then a Telegram bot
 
 ## Known limitations
 
-- Amendment regulations that wrap changed articles in `Pasal I` / `Pasal II` are not
-  parsed correctly yet.
-- Scanned PDFs need OCR before parsing.
+- **The verifier checks sources, not meaning.** It proves that the quote exists and is current
+  law. It cannot prove that the summary reads it correctly or that it answers the question,
+  so the UI puts the law itself first.
+- The technical standard for non-convention vessels is missing: the official file of KM 65
+  Tahun 2009 is a scan without its annex. Questions about the equipment or construction of
+  small vessels are refused.
+- Annexes and elucidations (Penjelasan) are not parsed, and scanned PDFs need OCR first.
+- Some official text layers contain OCR errors ("danlatau"). They are kept as they are.
