@@ -1,0 +1,120 @@
+[
+  {
+    "regulation": "UU 17 Tahun 2008",
+    "judul": "Pelayaran",
+    "url_sumber": "https://peraturan.bpk.go.id/Details/39060/uu-no-17-tahun-2008",
+    "status": "diubah",
+    "status_checked_at": "2026-12-24",
+    "file": "text/uu-17-2008.txt",
+    "sha256": "2551f69da3ff9dc385657ac2e49191c9419904aca17c788aacfb25059089ae12",
+    "amends": []
+  },
+  {
+    "regulation": "UU 6 Tahun 2023",
+    "judul": "Penetapan Peraturan Pemerintah Pengganti Undang-Undang Nomor 2 Tahun 2022 tentang Cipta Kerja menjadi Undang-Undang",
+    "url_sumber": "https://peraturan.bpk.go.id/Details/246523/uu-no-6-tahun-2023",
+    "status": "diubah",
+    "status_checked_at": "2026-12-24",
+    "file": "text/uu-6-2023-pasal-57.txt",
+    "sha256": "c8f154960f93b10ee9d2be97e392ccb29888e1009e42bf903351397bfec617a9",
+    "amends": [
+      {
+        "regulation": "UU 17 Tahun 2008",
+        "tipe": "mengubah"
+      }
+    ]
+  },
+  {
+    "regulation": "UU 66 Tahun 2024",
+    "judul": "Perubahan Ketiga atas Undang-Undang Nomor 17 Tahun 2008 tentang Pelayaran",
+    "url_sumber": "https://peraturan.bpk.go.id/Details/306526/uu-no-66-tahun-2024",
+    "status": "berlaku",
+    "status_checked_at": "2026-12-24",
+    "file": "text/uu-66-2024.txt",
+    "sha256": "fa0faa40b2e6e82920f1a4aeaf9a94f1d97502d80a09b4ef54ba6c1df8614142",
+    "amends": [
+      {
+        "regulation": "UU 17 Tahun 2008",
+        "tipe": "mengubah"
+      }
+    ]
+  },
+  {
+    "regulation": "PM 39 Tahun 2016",
+    "judul": "Garis Muat Kapal dan Pemuatan",
+    "url_sumber": "https://peraturan.bpk.go.id/Details/103215/permenhub-no-39-tahun-2016",
+    "status": "diubah",
+    "status_checked_at": "2026-12-24",
+    "file": "text/pm-39-2016.txt",
+    "sha256": "ae3df1e583f000c9afc7814f64b3dc9319b7b86430b6d60a3dd671b1951c94ba",
+    "amends": []
+  },
+  {
+    "regulation": "PM 45 Tahun 2021",
+    "judul": "Pengukuran Kapal",
+    "url_sumber": "https://peraturan.bpk.go.id/Details/284648/permenhub-no-45-tahun-2021",
+    "status": "berlaku",
+    "status_checked_at": "2026-12-24",
+    "file": "text/pm-45-2021.txt",
+    "sha256": "010ee7d9f2c9bc5a07f94caa3adb561be507bf7e8396d5b062c5bba61e5bac9d",
+    "amends": []
+  },
+  {
+    "regulation": "PM 57 Tahun 2021",
+    "judul": "Tata Cara Pemeriksaan, Pengujian, dan Sertifikasi Keselamatan Kapal",
+    "url_sumber": "https://peraturan.bpk.go.id/Details/284687/permenhub-no-57-tahun-2021",
+    "status": "diubah",
+    "status_checked_at": "2026-12-24",
+    "file": "text/pm-57-2021.txt",
+    "sha256": "85ee8a6c3fba1e181961a75cd523a016ec7c5b904749c4a685344baf2fd80dce",
+    "amends": []
+  },
+  {
+    "regulation": "PM 7 Tahun 2024",
+    "judul": "Harmonisasi Sistem Pemeriksaan dan Sertifikasi pada Kapal Berbendera Indonesia",
+    "url_sumber": "https://peraturan.bpk.go.id/Details/291118/permenhub-no-7-tahun-2024",
+    "status": "berlaku",
+    "status_checked_at": "2026-12-24",
+    "file": "text/pm-7-2024.txt",
+    "sha256": "88516c0cb3a4f2e8025012946184e18c0d71c3fb3820b9b7b2af98686ca5a3e7",
+    "amends": [
+      {
+        "regulation": "PM 39 Tahun 2016",
+        "tipe": "mengubah",
+        "changes": [
+          {
+            "pasal": "37",
+            "tipe": "mencabut"
+          },
+          {
+            "pasal": "44",
+            "ayat": "3",
+            "tipe": "mencabut"
+          },
+          {
+            "pasal": "68",
+            "tipe": "mencabut"
+          }
+        ]
+      },
+      {
+        "regulation": "PM 57 Tahun 2021",
+        "tipe": "mengubah",
+        "changes": [
+          {
+            "pasal": "16",
+            "tipe": "mencabut"
+          },
+          {
+            "pasal": "20",
+            "tipe": "mencabut"
+          },
+          {
+            "pasal": "22",
+            "tipe": "mencabut"
+          }
+        ]
+      }
+    ]
+  }
+]
