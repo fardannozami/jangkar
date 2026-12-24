@@ -31,7 +31,7 @@ jobs:
       - name: Wait for the reranker
         run: timeout 600 sh -c 'until curl -fs localhost:8081/health; do sleep 5; done'
       - run: go run ./cmd/jangkar ingest
-      - run: go run ./cmd/jangkar eval -retrieval-only -out retrieval.json -min-recall @RECALL@
+      - run: go run ./cmd/jangkar eval -retrieval-only -out retrieval.json -min-recall 0.90
       - if: inputs.full
         run: |
           docker compose exec -T ollama ollama pull qwen3:1.7b
