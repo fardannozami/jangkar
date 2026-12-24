@@ -48,6 +48,8 @@ const (
 	UngroundedPermission ProblemKind = "ungrounded_permission"
 	// UngroundedLink: the answer sends the reader somewhere the law does not.
 	UngroundedLink ProblemKind = "ungrounded_link"
+	// UngroundedTerm: the answer uses an abbreviation its sources know nothing about.
+	UngroundedTerm ProblemKind = "ungrounded_term"
 	// CutNegation: the quote starts right after a "tidak" or "dilarang".
 	CutNegation ProblemKind = "cut_negation"
 )
@@ -131,6 +133,7 @@ func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Res
 	}
 	evidence := normalize(strings.Join(sources, " \n "))
 	res.Problems = grounding(normalize(question), normalize(a.Text), evidence, strings.Join(quotes, " \n "))
+	res.Problems = append(res.Problems, ungroundedTerms(a.Text, evidence)...)
 	return res
 }
 

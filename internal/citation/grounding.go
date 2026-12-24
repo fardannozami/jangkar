@@ -17,13 +17,44 @@ var (
 	reForbidden     = regexp.MustCompile(`\btidak (boleh|diperbolehkan|di[iz]+[ij]*inkan)\b`)
 	rePermission    = regexp.MustCompile(`\b(boleh|diperbolehkan|dibolehkan|di[iz]+[ij]*inkan)\b`)
 	rePermissionLaw = regexp.MustCompile(`\b(dapat|boleh|diperbolehkan|dibolehkan|di[iz]+[ij]*inkan|berhak|berwenang|kecuali|dikecualikan|dibebaskan|tidak dilarang)\b`)
-	reWithout       = regexp.MustCompile(`\btanpa\b`)
-	reWithoutLaw    = regexp.MustCompile(`\b(tanpa|tidak|kecuali|dikecualikan|dibebaskan)\b`)
+	// "boleh/dapat ... tanpa X": the first two words of X.
+	reAllowedWithout = regexp.MustCompile(`\b(?:boleh|dapat|bisa|diperbolehkan|dibolehkan|di[iz]+[ij]*inkan)\b[^.]*?\btanpa ([\p{L}\p{N}]+(?: [\p{L}\p{N}]+)?)`)
+	reAcronym        = regexp.MustCompile(`\b[A-Z]{3,}\b`)
+	reWithout        = regexp.MustCompile(`\btanpa\b`)
+	reWithoutLaw     = regexp.MustCompile(`\b(tanpa|tidak|kecuali|dikecualikan|dibebaskan)\b`)
 
 	reNoDuty     = regexp.MustCompile(`\btidak (wajib|harus|perlu|diwajibkan|diharuskan)\b`)
 	reNoDutyLaw  = regexp.MustCompile(`\b(tidak (wajib|harus|perlu|diwajibkan|diharuskan|berlaku|termasuk)|dikecualikan|pengecualian|kecuali|dibebaskan)\b`)
 	reNegatedEnd = regexp.MustCompile(`\b(tidak|bukan|belum|tanpa|jangan|kecuali|dilarang) $`)
 )
+
+// acronyms gives the wording the law uses for abbreviations people write instead.
+var acronyms = map[string]string{
+	"spb": "persetujuan berlayar", "knkt": "komite nasional keselamatan transportasi",
+	"abk": "awak kapal", "kuhp": "kitab undang-undang hukum pidana",
+	"wni": "warga negara indonesia", "nkri": "negara kesatuan republik indonesia",
+}
+
+// emphasis lists ordinary words a model may write in capitals.
+var emphasis = map[string]bool{"tidak": true, "wajib": true, "harus": true, "boleh": true,
+	"dilarang": true, "dan": true, "atau": true, "hanya": true}
+
+// ungroundedTerms lists abbreviations in text (not normalised) that the evidence
+// contains neither literally nor written out: an answer about "SPB" cannot rest
+// on a provision about load lines.
+func ungroundedTerms(text, evidence string) []Problem {
+	var out []Problem
+	for _, a := range reAcronym.FindAllString(text, -1) {
+		if w := strings.ToLower(a); !emphasis[w] && !mentions(evidence, w) {
+			out = append(out, Problem{Kind: UngroundedTerm, Detail: a})
+		}
+	}
+	return out
+}
+
+func mentions(evidence, word string) bool {
+	return containsWords(evidence, word) || containsWords(evidence, acronyms[word])
+}
 
 // grounding lists statements in text that the evidence does not contain. Both
 // are normalised. It cannot prove that the text is right; it catches mistakes
@@ -81,6 +112,14 @@ func grounding(question, text, evidence, quotes string) []Problem {
 	}
 	if reWithout.MatchString(text) && !reWithoutLaw.MatchString(quotes) {
 		add(UngroundedPermission, "tanpa")
+	}
+	for _, m := range reAllowedWithout.FindAllStringSubmatch(text, -1) {
+		for _, w := range strings.Fields(m[1]) {
+			if !mentions(evidence, w) {
+				add(UngroundedPermission, "tanpa "+m[1])
+				break
+			}
+		}
 	}
 	if m := reNoDuty.FindString(text); m != "" && !reNoDutyLaw.MatchString(evidence) {
 		add(UngroundedNegation, m)

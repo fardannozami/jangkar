@@ -163,12 +163,14 @@ func TestVerifyMisleading(t *testing.T) {
 	}
 }
 
-// The first two answers reached users in testing.
+// The first two answers and the ones about SPB on load lines reached users in testing.
 func TestVerifyModality(t *testing.T) {
 	law := []domain.Provision{
 		{Regulation: "R", Pasal: "1", Text: "Setiap kapal yang berlayar wajib memiliki Surat Persetujuan Berlayar."},
 		{Regulation: "R", Pasal: "2", Text: "Muatan geladak diijinkan dengan mempertimbangkan saluran pemadam kebakaran."},
 		{Regulation: "R", Pasal: "3", Text: "Setiap orang dilarang membuang limbah ke perairan."},
+		{Regulation: "R", Pasal: "4", Text: "Ketentuan garis muat dapat dikecualikan bagi kapal pada pelayaran internasional antara pelabuhan yang berdekatan."},
+		{Regulation: "R", Pasal: "5", Text: "Kapal negara dapat berlayar tanpa Surat Persetujuan Berlayar."},
 	}
 	tests := []struct {
 		path, text string
@@ -180,6 +182,11 @@ func TestVerifyModality(t *testing.T) {
 		{"Pasal 2", "Muatan geladak diizinkan.", ""},
 		{"Pasal 3", "Tidak boleh, membuang limbah dilarang.", ""},
 		{"Pasal 3", "Boleh membuang limbah.", UngroundedPermission},
+		{"Pasal 4", "Kapal boleh berlayar tanpa SPB jika pelabuhannya berdekatan.", UngroundedPermission},
+		{"Pasal 4", "Kapal dapat berlayar tanpa surat persetujuan berlayar.", UngroundedPermission},
+		{"Pasal 4", "SPB dikecualikan bagi kapal ini.", UngroundedTerm},
+		{"Pasal 5", "Kapal negara boleh berlayar tanpa SPB.", ""},
+		{"Pasal 1", "Kapal WAJIB memiliki SPB.", ""},
 	}
 	for _, tt := range tests {
 		var quote string
