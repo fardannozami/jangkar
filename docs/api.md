@@ -28,7 +28,7 @@ Response `200`:
     }
   ],
   "related": [],
-  "model": "qwen3:1.7b",
+  "model": "qwen3:4b",
   "latency_ms": 5321
 }
 ```

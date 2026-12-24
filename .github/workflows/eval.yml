@@ -34,7 +34,7 @@ jobs:
       - run: go run ./cmd/jangkar eval -retrieval-only -out retrieval.json -min-recall 0.90
       - if: inputs.full
         run: |
-          docker compose exec -T ollama ollama pull qwen3:1.7b
+          docker compose exec -T ollama ollama pull qwen3:4b
           go run ./cmd/jangkar eval -out full.json
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

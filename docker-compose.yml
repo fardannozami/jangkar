@@ -53,7 +53,7 @@ services:
       DATABASE_URL: postgres://jangkar:${POSTGRES_PASSWORD:-jangkar}@postgres:5432/jangkar?sslmode=disable
       OLLAMA_URL: http://ollama:11434
       RERANK_URL: http://reranker:8080
-      CHAT_MODEL: ${CHAT_MODEL:-qwen3:1.7b}
+      CHAT_MODEL: ${CHAT_MODEL:-qwen3:4b}
       EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
       RETRIEVE_CANDIDATES: ${RETRIEVE_CANDIDATES:-}
       RETRIEVE_TOP_K: ${RETRIEVE_TOP_K:-}
