@@ -48,6 +48,23 @@ func (s *Store) UpsertRegulation(ctx context.Context, r domain.Regulation) (cont
 	return contentHash, err
 }
 
+// RetireMissing makes every regulation outside keep uncitable. Rows and their
+// amendments stay: dropping them could make older wording citable again.
+func (s *Store) RetireMissing(ctx context.Context, keep []domain.RegulationID) ([]string, error) {
+	names := make([]string, len(keep))
+	for i, id := range keep {
+		names[i] = id.String()
+	}
+	rows, err := s.pool.Query(ctx, `
+		UPDATE regulations SET status = 'unknown', status_checked_at = NULL
+		WHERE jenis || ' ' || nomor || ' Tahun ' || tahun <> ALL($1) AND status <> 'unknown'
+		RETURNING jenis || ' ' || nomor || ' Tahun ' || tahun`, names)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 func regulationID(ctx context.Context, tx pgx.Tx, id domain.RegulationID) (int64, error) {
 	var out int64
 	err := tx.QueryRow(ctx, `SELECT id FROM regulations WHERE jenis = $1 AND nomor = $2 AND tahun = $3`,

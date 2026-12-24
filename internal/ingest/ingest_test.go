@@ -12,10 +12,19 @@ import (
 
 const regText = "BAB I\nKETENTUAN UMUM\nPasal 1\nKapal adalah kendaraan air.\n"
 
+const unclearText = "Pasal I\nBeberapa ketentuan dalam Peraturan Menteri Nomor 9 Tahun 2000 diubah sebagai berikut:\n" +
+	"1. Ketentuan Pasal 5 diubah sehingga berbunyi sebagai berikut:\nPasal 5\nIsi baru.\n2. BAB V dihapus.\nPasal II\nMulai berlaku.\n"
+
+func TestLoadCorpus(t *testing.T) {
+	if _, err := LoadManifest(context.Background(), "../../corpus/manifest.json"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func manifest(t *testing.T, entries string) string {
 	t.Helper()
 	dir := t.TempDir()
-	for name, body := range map[string]string{"a.txt": regText, "empty.txt": "tidak ada", "manifest.json": entries} {
+	for name, body := range map[string]string{"a.txt": regText, "empty.txt": "tidak ada", "unclear.txt": unclearText, "manifest.json": entries} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -26,16 +35,18 @@ func manifest(t *testing.T, entries string) string {
 func TestLoadManifestRejects(t *testing.T) {
 	const ok = `"regulation":"PM 1 Tahun 2020","judul":"J","url_sumber":"https://x.go.id","file":"a.txt"`
 	tests := map[string]string{
-		"needs status_checked_at": `[{` + ok + `,"status":"berlaku"}]`,
-		"invalid status":          `[{` + ok + `,"status":"ok"}]`,
-		"unknown field":           `[{` + ok + `,"statsu":"berlaku"}]`,
-		"sha256 mismatch":         `[{` + ok + `,"sha256":"00"}]`,
-		"listed twice":            `[{` + ok + `},{` + ok + `}]`,
-		"not in the manifest":     `[{` + ok + `,"amends":[{"regulation":"PM 9 Tahun 2000","tipe":"mengubah"}]}]`,
-		"invalid tipe":            `[{` + ok + `,"amends":[{"regulation":"PM 9 Tahun 2000","tipe":"x"}]}]`,
-		"invalid change":          `[{` + ok + `,"amends":[{"regulation":"PM 9 Tahun 2000","tipe":"mengubah","changes":[{"pasal":"1","tipe":"x"}]}]}]`,
-		"not an http(s) URL":      `[{"regulation":"PM 1 Tahun 2020","judul":"J","url_sumber":"javascript:alert(1)","file":"a.txt"}]`,
-		"no provisions found":     `[{"regulation":"PM 1 Tahun 2020","judul":"J","url_sumber":"https://x.go.id","file":"empty.txt"}]`,
+		"needs status_checked_at":   `[{` + ok + `,"status":"berlaku"}]`,
+		"invalid status":            `[{` + ok + `,"status":"ok"}]`,
+		"unknown field":             `[{` + ok + `,"statsu":"berlaku"}]`,
+		"sha256 mismatch":           `[{` + ok + `,"sha256":"00"}]`,
+		"listed twice":              `[{` + ok + `},{` + ok + `}]`,
+		"not in the manifest":       `[{` + ok + `,"amends":[{"regulation":"PM 9 Tahun 2000","tipe":"mencabut"}]}]`,
+		"no changed articles found": `[{` + ok + `,"amends":[{"regulation":"PM 9 Tahun 2000","tipe":"mengubah"}]}]`,
+		"not understood":            `[{"regulation":"PM 2 Tahun 2020","judul":"J","url_sumber":"https://x.go.id","file":"unclear.txt","amends":[{"regulation":"PM 9 Tahun 2000","tipe":"mengubah"}]}]`,
+		"invalid tipe":              `[{` + ok + `,"amends":[{"regulation":"PM 9 Tahun 2000","tipe":"x"}]}]`,
+		"invalid change":            `[{` + ok + `,"amends":[{"regulation":"PM 9 Tahun 2000","tipe":"mengubah","changes":[{"pasal":"1","tipe":"x"}]}]}]`,
+		"not an http(s) URL":        `[{"regulation":"PM 1 Tahun 2020","judul":"J","url_sumber":"javascript:alert(1)","file":"a.txt"}]`,
+		"no provisions found":       `[{"regulation":"PM 1 Tahun 2020","judul":"J","url_sumber":"https://x.go.id","file":"empty.txt"}]`,
 	}
 	for want, entries := range tests {
 		if _, err := LoadManifest(context.Background(), manifest(t, entries)); err == nil || !strings.Contains(err.Error(), want) {
@@ -53,6 +64,9 @@ type fakeStore struct {
 	replaced int
 }
 
+func (f *fakeStore) RetireMissing(context.Context, []domain.RegulationID) ([]string, error) {
+	return nil, nil
+}
 func (f *fakeStore) UpsertRegulation(context.Context, domain.Regulation) (string, error) {
 	return f.hash, nil
 }

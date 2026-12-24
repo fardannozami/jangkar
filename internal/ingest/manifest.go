@@ -180,6 +180,13 @@ func load(ctx context.Context, dir string, e Entry) (Document, error) {
 	d.Provisions, d.Changes = parsed.Provisions, parsed.Changes
 	for target, a := range d.Amends {
 		if a.Tipe == domain.Mengubah && a.Changes == nil {
+			// Guessing here would leave outdated wording citable.
+			if len(parsed.Unclear) > 0 {
+				return Document{}, fmt.Errorf("list the articles changed in %s in \"changes\"; not understood: %q", target, parsed.Unclear)
+			}
+			if len(d.Changes) == 0 {
+				return Document{}, fmt.Errorf("no changed articles found for %s, list them in \"changes\"", target)
+			}
 			a.Changes = d.Changes
 			d.Amends[target] = a
 		}

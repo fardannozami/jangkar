@@ -23,6 +23,7 @@ const (
 )
 
 type Store interface {
+	RetireMissing(ctx context.Context, keep []domain.RegulationID) ([]string, error)
 	UpsertRegulation(ctx context.Context, r domain.Regulation) (contentHash string, err error)
 	ReplaceProvisions(ctx context.Context, reg domain.RegulationID, hash string, provisions []domain.Provision, chunks [][]domain.Chunk) error
 	ReplaceAmendments(ctx context.Context, source domain.RegulationID, targets map[domain.RegulationID]domain.Amendment) error
@@ -38,9 +39,22 @@ func New(store Store, embedder llm.Embedder, embedModel string) *Ingester {
 	return &Ingester{store: store, embedder: embedder, embedModel: embedModel}
 }
 
-// Run stores the documents. It is safe to repeat: unchanged documents are not
+// Run makes the database match docs, which must be the whole corpus: a stored
+// regulation that is not in docs can no longer be cited. It is safe to repeat: unchanged documents are not
 // embedded again, and metadata such as the status is always updated.
 func (in *Ingester) Run(ctx context.Context, docs []Document) error {
+	var ids []domain.RegulationID
+	for _, d := range docs {
+		ids = append(ids, d.Meta.ID)
+	}
+	retired, err := in.store.RetireMissing(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, r := range retired {
+		slog.Warn("regulation is not in the manifest and is no longer cited", "regulation", r)
+	}
+
 	hashes := map[domain.RegulationID]string{}
 	for _, d := range docs {
 		h, err := in.store.UpsertRegulation(ctx, d.Meta)

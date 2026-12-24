@@ -179,6 +179,49 @@ func TestRevokedRegulationIsNotCitable(t *testing.T) {
 	}
 }
 
+func TestAmendmentsOfRevokedRegulationAreNotCitable(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	base, amending := reg("UU", "1", 2000), reg("UU", "2", 2010)
+	addRegulation(t, s, amending, "berlaku", domain.Provision{Pasal: "I", Angka: "1", TargetPasal: "1", Text: "baru"},
+		pasal("II", "", "penutup"))
+	addRegulation(t, s, base, "dicabut", pasal("1", "", "lama"))
+	must(t, s.ReplaceAmendments(ctx, amending, map[domain.RegulationID]domain.Amendment{base: {Tipe: domain.Mengubah}}))
+	wantPaths(t, s, "UU 2 Tahun 2010 Pasal II")
+	// The same when the status was not updated but the revocation is known.
+	repl := reg("UU", "3", 2020)
+	addRegulation(t, s, base, "diubah", pasal("1", "", "lama"))
+	addRegulation(t, s, repl, "berlaku", pasal("1", "", "pengganti"))
+	must(t, s.ReplaceAmendments(ctx, repl, map[domain.RegulationID]domain.Amendment{base: {Tipe: domain.Mencabut}}))
+	wantPaths(t, s, "UU 2 Tahun 2010 Pasal II", "UU 3 Tahun 2020 Pasal 1")
+}
+
+func TestSameYearAmendmentsOfDifferentKinds(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	base, pm, uu := reg("UU", "1", 2000), reg("PM", "90", 2024), reg("UU", "3", 2024)
+	addRegulation(t, s, base, "diubah", pasal("1", "", "lama"))
+	for _, id := range []domain.RegulationID{pm, uu} {
+		addRegulation(t, s, id, "berlaku", domain.Provision{Pasal: "I", Angka: "1", TargetPasal: "1", Text: "baru"})
+		must(t, s.ReplaceAmendments(ctx, id, map[domain.RegulationID]domain.Amendment{
+			base: {Tipe: domain.Mengubah, Changes: []domain.PasalChange{{Pasal: "1", Tipe: domain.Mengubah}}}}))
+	}
+	wantPaths(t, s) // which one is newer cannot be told from the number
+}
+
+func TestRetireMissing(t *testing.T) {
+	s := newStore(t)
+	kept, removed := reg("PM", "1", 2020), reg("PM", "2", 2020)
+	addRegulation(t, s, kept, "berlaku", pasal("1", "", "isi"))
+	addRegulation(t, s, removed, "berlaku", pasal("1", "", "isi"))
+	got, err := s.RetireMissing(context.Background(), []domain.RegulationID{kept})
+	must(t, err)
+	if !slices.Equal(got, []string{removed.String()}) {
+		t.Errorf("retired %q", got)
+	}
+	wantPaths(t, s, "PM 1 Tahun 2020 Pasal 1")
+}
+
 func TestHybridSearch(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t)
