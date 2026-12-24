@@ -64,7 +64,8 @@ make ingest    # create the schema, load and embed the corpus; minutes on CPU
 make run       # http://localhost:8080
 ```
 
-Other commands (`go run ./cmd/jangkar` lists them all):
+`make` reads `.env`. When you call `go run ./cmd/jangkar` directly with other settings, load it
+first: `set -a; . ./.env; set +a`. The command without arguments lists everything it can do:
 
 ```sh
 make test                                  # unit tests
