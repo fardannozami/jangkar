@@ -21,6 +21,7 @@ test:
 
 # Also run the PostgreSQL tests, in temporary databases on that server.
 test-db:
+	@test -n "$(DATABASE_URL)" || { echo "DATABASE_URL is not set, copy .env.example to .env"; exit 1; }
 	TEST_DATABASE_URL="$(DATABASE_URL)" go test ./...
 
 migrate:
