@@ -69,12 +69,14 @@ type Outcome struct {
 	Reason    string   `json:"reason,omitempty"`
 	Text      string   `json:"text,omitempty"`
 	Cited     []Source `json:"cited,omitempty"`
-	CitedHit  bool     `json:"cited_hit"` // an expected provision was cited
+	CitedHit  bool     `json:"cited_hit"`  // an expected provision was cited
+	CitedGood int      `json:"cited_good"` // number of expected provisions among Cited
 	LatencyMS int64    `json:"latency_ms,omitempty"`
 	Err       string   `json:"error,omitempty"`
 }
 
-// Report holds rates from 0 to 1. A case that failed with an error counts as
+// Report scores sources and refusals with rates from 0 to 1; nothing here judges
+// whether the answer text is right. A case that failed with an error counts as
 // wrong in every metric.
 type Report struct {
 	Cases      int     `json:"cases"`
@@ -83,8 +85,11 @@ type Report struct {
 	RecallAtK  float64 `json:"recall_at_k"` // answerable cases with an expected provision retrieved
 
 	CitationAccuracy float64 `json:"citation_accuracy"` // answered answerable cases that cite an expected provision
-	AnswerRate       float64 `json:"answer_rate"`       // answerable cases that were answered
-	RefusalAccuracy  float64 `json:"refusal_accuracy"`  // must-refuse cases that were refused
+	// CitationPrecision is the share of all citations in answerable cases that
+	// are expected. Extra sources lower it even when a right one is cited.
+	CitationPrecision float64 `json:"citation_precision"`
+	AnswerRate        float64 `json:"answer_rate"`      // answerable cases that were answered
+	RefusalAccuracy   float64 `json:"refusal_accuracy"` // must-refuse cases that were refused
 
 	Outcomes []Outcome `json:"outcomes"`
 }
@@ -115,7 +120,10 @@ func Run(ctx context.Context, cases []Case, retriever answer.Retriever, tracer T
 			for _, ct := range t.Response.Citations {
 				s := Source{ct.Regulation, ct.Path}
 				o.Cited = append(o.Cited, s)
-				o.CitedHit = o.CitedHit || contains(c.Expected, s)
+				if contains(c.Expected, s) {
+					o.CitedHit = true
+					o.CitedGood++
+				}
 			}
 		}
 		if err != nil {
@@ -139,7 +147,7 @@ func Run(ctx context.Context, cases []Case, retriever answer.Retriever, tracer T
 }
 
 func (r *Report) summarise() {
-	var hits, answered, citedHits, refusals, refused int
+	var hits, answered, citedHits, citations, goodCitations, refusals, refused int
 	for _, o := range r.Outcomes {
 		r.Cases++
 		if o.Err != "" {
@@ -161,6 +169,8 @@ func (r *Report) summarise() {
 		}
 		if !o.Refused {
 			answered++
+			citations += len(o.Cited)
+			goodCitations += o.CitedGood
 			if o.CitedHit {
 				citedHits++
 			}
@@ -169,6 +179,7 @@ func (r *Report) summarise() {
 	r.RecallAtK = rate(hits, r.Answerable)
 	r.AnswerRate = rate(answered, r.Answerable)
 	r.CitationAccuracy = rate(citedHits, answered)
+	r.CitationPrecision = rate(goodCitations, citations)
 	r.RefusalAccuracy = rate(refused, refusals)
 }
 

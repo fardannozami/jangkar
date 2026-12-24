@@ -58,7 +58,7 @@ func TestMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.RecallAtK != 0.5 || rep.AnswerRate != 0.5 || rep.CitationAccuracy != 0.5 || rep.Errors != 2 {
+	if rep.RecallAtK != 0.5 || rep.AnswerRate != 0.5 || rep.CitationAccuracy != 0.5 || rep.CitationPrecision != 0.5 || rep.Errors != 2 {
 		t.Errorf("report %+v", rep)
 	}
 	if rep.RefusalAccuracy < 0.33 || rep.RefusalAccuracy > 0.34 {
