@@ -36,14 +36,14 @@ func grounding(question, text, evidence string) []Problem {
 	// Ship sizes in the question describe the asker's ship, so an answer may
 	// repeat them. Any other figure in a question may be the very thing the
 	// asker got wrong ("Benarkah batasnya 30 hari?").
-	tonnage := map[string]bool{}
+	sizes := map[string]bool{}
 	for _, at := range reNumber.FindAllStringIndex(question, -1) {
-		if isTonnage(question, at) {
-			tonnage[question[at[0]:at[1]]] = true
+		if isShipSize(question, at) {
+			sizes[question[at[0]:at[1]]] = true
 		}
 	}
 	for _, at := range reNumber.FindAllStringIndex(text, -1) {
-		if n := text[at[0]:at[1]]; !known[n] && !(tonnage[n] && isTonnage(text, at)) {
+		if n := text[at[0]:at[1]]; !known[n] && !(sizes[n] && isShipSize(text, at)) {
 			add(UngroundedNumber, n)
 		}
 	}
@@ -69,9 +69,12 @@ func grounding(question, text, evidence string) []Problem {
 	return out
 }
 
-// isTonnage reports whether the number at the given position reads "30 GT" or "GT 30".
-func isTonnage(s string, at []int) bool {
-	return strings.HasPrefix(strings.TrimLeft(s[at[1]:], " "), "gt") || strings.HasSuffix(strings.TrimRight(s[:at[0]], " "), "gt")
+// isShipSize reports whether the number at the given position reads "30 GT",
+// "GT 30" or "panjang 30 meter".
+func isShipSize(s string, at []int) bool {
+	before, after := strings.TrimRight(s[:at[0]], " "), strings.TrimLeft(s[at[1]:], " ")
+	return strings.HasPrefix(after, "gt") || strings.HasSuffix(before, "gt") ||
+		strings.HasPrefix(after, "meter") && strings.HasSuffix(before, "panjang")
 }
 
 type spelled struct {

@@ -137,6 +137,8 @@ func TestVerifyMisleading(t *testing.T) {
 		{"false figure in the question", "Benarkah 30 hari?", report, "Ya, 30 hari.", UngroundedNumber},
 		{"ship size in the question", "Kapal 30 GT wajib lapor?", report, "Kapal 30 GT wajib melapor dalam 7 hari.", ""},
 		{"ship size reused as a deadline", "Kapal 30 GT wajib lapor?", report, "Dalam 30 hari.", UngroundedNumber},
+		{"ship length in the question", "Kapal panjang 30 meter wajib lapor?", report, "Kapal dengan panjang 30 meter wajib melapor.", ""},
+		{"length that is not the ship's", "Benarkah jaraknya 30 meter?", report, "Ya, 30 meter.", UngroundedNumber},
 		{"spelled-out figure", "", report, "Batasnya tiga puluh hari.", UngroundedNumber},
 		{"right spelled-out figure", "", report, "Batasnya tujuh hari.", ""},
 		{"wrong ayat", "", report, "Lihat Pasal 7 ayat (7).", UngroundedPasal},
