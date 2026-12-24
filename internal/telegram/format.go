@@ -13,8 +13,12 @@ import (
 // maxMessage is Telegram's limit in UTF-16 code units, after entity parsing.
 const maxMessage = 4096
 
+// maxFullText bounds the full provision shown under a quote; longer ones are
+// available through the link to the official text.
+const maxFullText = 1500
+
 const (
-	disclaimer = "Jangkar adalah alat bantu pencarian, bukan nasihat hukum. Selalu periksa naskah resmi dan konfirmasikan kepada instansi yang berwenang."
+	disclaimer = "Jangkar adalah alat bantu pencarian, bukan nasihat hukum. Ringkasan disusun otomatis dan bisa keliru; yang menjadi pegangan adalah bunyi pasalnya. Selalu periksa naskah resmi dan konfirmasikan kepada instansi yang berwenang."
 
 	msgStart = "Halo! Saya Jangkar, asisten pencarian regulasi pelayaran dalam negeri Indonesia.\n\n" +
 		"Kirim pertanyaan dalam satu pesan, misalnya: Apa saja kewajiban nakhoda sebelum berlayar?\n\n" +
@@ -62,7 +66,13 @@ func render(r answer.Response) []span {
 		out = append(out,
 			span{text: fmt.Sprintf("\n%d. ", i+1)},
 			span{text: c.Regulation + ", " + c.Path, tag: "b"},
-			span{text: "\n“" + strings.TrimSpace(c.Quote) + "”\n"},
+			span{text: "\n“" + strings.TrimSpace(c.Quote) + "”\n"})
+		// The quote may leave out a condition, so show the whole provision.
+		if full := strings.TrimSpace(c.ProvisionText); full != "" && len([]rune(full)) <= maxFullText &&
+			!strings.EqualFold(strings.Join(strings.Fields(full), " "), strings.Join(strings.Fields(c.Quote), " ")) {
+			out = append(out, span{text: "Bunyi lengkap:\n" + full + "\n", tag: "i"})
+		}
+		out = append(out,
 			span{text: statusLine(c) + "\n"})
 		if w := warning(c); w != "" {
 			out = append(out, span{text: "⚠️ " + w + "\n", tag: "b"})
