@@ -47,17 +47,18 @@ model in Colab (`training/`).
 | `internal/answer` | The system prompt, verify-and-retry, refusals |
 | `internal/citation` | Deterministic citation verifier |
 | `internal/eval`, `eval` | Eval runner and golden set |
-| `internal/dataset`, `training` | Dataset generator and Colab T4 notebook for fine-tuning |
+| `internal/dataset`, `training` | Dataset generator and fine-tuning on a Colab T4 ([guide](training/COLAB.md)) |
 | `internal/infra` | Adapters: PostgreSQL, Ollama, reranker, HTTP API ([docs/api.md](docs/api.md)) |
 | `internal/web`, `internal/telegram` | Embedded web UI, Telegram bot |
 | `migrations` | PostgreSQL schema, embedded in the binary |
+| `compose.public.yml`, `deploy` | Public deployment with HTTPS |
 
 ## Getting started
 
 Requirements: Go 1.27+ and Docker. `pdftotext` (poppler-utils) only to ingest PDFs.
 
 ```sh
-cp .env.example .env
+make env       # .env with random database passwords
 make up        # postgres + pgvector, ollama, reranker (downloads about 1 GB)
 make models    # pull bge-m3 and qwen3:4b (3.7 GB)
 make ingest    # create the schema, load and embed the corpus; minutes on CPU
@@ -74,8 +75,28 @@ make eval                                  # golden set through the whole pipeli
 go run ./cmd/jangkar eval -retrieval-only  # retrieval only, much faster
 go run ./cmd/jangkar ask "Siapa yang menetapkan tingkat keselamatan kapal?"
 TELEGRAM_BOT_TOKEN=... go run ./cmd/jangkar telegram
-docker compose --profile app up --build    # run Jangkar itself in Docker too
 ```
+
+### Running it for others
+
+```sh
+make env                                                    # then set DOMAIN in .env
+alias dc='docker compose -f docker-compose.yml -f compose.public.yml --profile app'
+dc up -d --build                                            # HTTPS through Caddy
+dc exec ollama ollama pull bge-m3
+dc exec ollama ollama pull qwen3:4b
+dc run --rm migrate ingest                                  # about 5 minutes on CPU
+```
+
+Point the DNS record of `DOMAIN` at the server and open ports 80 and 443; Caddy gets the
+certificate. No other port is published. `docker compose --profile app up` without the
+second file serves plain HTTP on localhost, and `--profile telegram` starts the bot
+(set `TELEGRAM_BOT_TOKEN`).
+
+`migrate` and `ingest` connect as the owner of the database (`DATABASE_URL`). Everything else
+uses the role in `APP_DATABASE_URL`, which can read the corpus and write query logs but
+cannot change a regulation. PostgreSQL sets the owner's password only when the volume is
+created: for an older database, put its password in `.env`, or change it with `ALTER ROLE`.
 
 ### Adding a regulation
 
@@ -137,8 +158,8 @@ Measured on 25 December 2026 with the stock models:
 - The 1.7B column was measured just before the last verifier check (abbreviations and
   "tanpa ...") was added. Repeated runs can differ by a question or so.
 - The score checks which provision is cited, not whether the summary is worded correctly.
-- Times are from a laptop with an RTX 3050 (4 GB). They were not measured on a CPU;
-  expect them to be much slower there.
+- Times are from a laptop with an RTX 3050 (4 GB). On its CPU alone (12 threads) three test
+  questions took 93 s (cold start), 40 s and 4 s (refused before the model ran).
 - `CHAT_MODEL=qwen3:1.7b` is faster but refuses about half of the questions it could answer.
 
 ## Privacy and operation
@@ -148,7 +169,8 @@ Measured on 25 December 2026 with the stock models:
 - There is no authentication. Each client gets `RATE_PER_MINUTE` questions, and at most
   `MAX_CONCURRENT_ASK` run at once. Behind a reverse proxy, set `TRUST_PROXY=true`, or all
   visitors share one limit.
-- The server listens on localhost by default. Put TLS in a reverse proxy in front of it.
+- The server listens on localhost by default. `compose.public.yml` puts Caddy with HTTPS in
+  front of it.
 
 ## Roadmap
 
