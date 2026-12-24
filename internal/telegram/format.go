@@ -20,15 +20,17 @@ const maxFullText = 1500
 const (
 	disclaimer = "Jangkar adalah alat bantu pencarian, bukan nasihat hukum. Ringkasan disusun otomatis dan bisa keliru; yang menjadi pegangan adalah bunyi pasalnya. Selalu periksa naskah resmi dan konfirmasikan kepada instansi yang berwenang."
 
+	privacy = "Pertanyaan dan jawaban dapat disimpan untuk sementara guna pemeriksaan mutu, tanpa identitas Anda. Jangan menulis data pribadi."
+
 	msgStart = "Halo! Saya Jangkar, asisten pencarian regulasi pelayaran dalam negeri Indonesia.\n\n" +
 		"Kirim pertanyaan dalam satu pesan, misalnya: Apa saja kewajiban nakhoda sebelum berlayar?\n\n" +
-		"Setiap jawaban menyertakan pasal dan kutipannya. Ketik /help untuk petunjuk.\n\n" + disclaimer
+		"Setiap jawaban menyertakan pasal dan kutipannya. Ketik /help untuk petunjuk.\n\n" + privacy + "\n\n" + disclaimer
 	msgHelp = "Cara memakai Jangkar:\n" +
 		"• Di chat pribadi, langsung tulis pertanyaan Anda.\n" +
 		"• Di grup, tulis /tanya diikuti pertanyaan, atau sebut nama bot ini.\n" +
 		"• Satu pertanyaan per pesan, 3 sampai 500 karakter.\n" +
 		"• Setiap pertanyaan dijawab terpisah; saya tidak mengingat pesan sebelumnya.\n\n" +
-		"Jawaban bisa memerlukan waktu lebih dari satu menit. Jika dasar hukumnya tidak ditemukan, saya akan mengatakannya.\n\n" + disclaimer
+		"Jawaban bisa memerlukan waktu lebih dari satu menit. Jika dasar hukumnya tidak ditemukan, saya akan mengatakannya.\n\n" + privacy + "\n\n" + disclaimer
 	msgUsage        = "Tulis pertanyaannya setelah perintah, misalnya: /tanya Apa kewajiban nakhoda?"
 	msgUnknown      = "Perintah tidak dikenal. Ketik /help untuk petunjuk."
 	msgTextOnly     = "Saya hanya bisa membaca pesan teks. Silakan tulis pertanyaan Anda."

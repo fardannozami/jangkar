@@ -225,13 +225,30 @@ func TestPollingContinuesWhileAnswering(t *testing.T) {
 	expect(2, 1, "pertanyaan dua", "masih diproses") // same chat
 	f.push(3, private(2, "pertanyaan tiga"))         // waits in the queue
 	expect(4, 3, "pertanyaan empat", "banyak pertanyaan")
-	expect(5, 3, "/help", "Cara memakai")
+	expect(5, 4, "/help", "Cara memakai")
+	f.push(6, private(4, "/help")) // a second notice within seconds is dropped
 	close(release)
 	got := map[int64]bool{f.next().ChatID: true, f.next().ChatID: true}
 	if !got[1] || !got[2] {
 		t.Errorf("answered chats: %v", got)
 	}
-	expect(6, 1, "pertanyaan lagi", "Dasar hukum") // the chat is free again
+	expect(7, 1, "pertanyaan lagi", "Dasar hukum") // the chat is free again
+}
+
+func TestOneQuestionPerPersonAcrossGroups(t *testing.T) {
+	b := New("t", nil)
+	in := func(chatID, userID int64) *message {
+		m := &message{From: &user{ID: userID}}
+		m.Chat.ID = chatID
+		return m
+	}
+	if !b.acquire(in(-1, 7)) || b.acquire(in(-2, 7)) || b.acquire(in(-1, 8)) || !b.acquire(in(-2, 8)) {
+		t.Error("want one question per chat and per person")
+	}
+	b.release(in(-1, 7))
+	if !b.acquire(in(-3, 7)) {
+		t.Error("the person is still blocked after the answer")
+	}
 }
 
 func TestRetriesHonourRetryAfter(t *testing.T) {

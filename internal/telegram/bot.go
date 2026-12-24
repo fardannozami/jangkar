@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -32,19 +33,21 @@ const (
 )
 
 type Bot struct {
-	token    string
-	asker    Asker
-	baseURL  string
-	http     *http.Client
-	log      *slog.Logger
-	workers  int
-	queue    int
-	askLimit time.Duration
-	grace    time.Duration
-	backoff  time.Duration
+	token     string
+	asker     Asker
+	baseURL   string
+	http      *http.Client
+	log       *slog.Logger
+	workers   int
+	queue     int
+	askLimit  time.Duration
+	grace     time.Duration
+	backoff   time.Duration
+	noticeGap time.Duration
 
-	mu   sync.Mutex
-	busy map[int64]bool // chats with a question queued or being answered
+	mu      sync.Mutex
+	busy    map[int64]bool      // chats and people with a question queued or being answered
+	noticed map[int64]time.Time // last fixed notice per chat
 }
 
 type Option func(*Bot)
@@ -73,8 +76,8 @@ func New(token string, asker Asker, opts ...Option) *Bot {
 	b := &Bot{
 		token: strings.TrimSpace(token), asker: asker, baseURL: defaultBaseURL,
 		http: &http.Client{Timeout: pollTimeout + 20*time.Second}, log: slog.Default(),
-		workers: 2, queue: 16, askLimit: 3 * time.Minute, grace: 20 * time.Second, backoff: time.Second,
-		busy: map[int64]bool{},
+		workers: 2, queue: 16, askLimit: 3 * time.Minute, grace: 20 * time.Second, backoff: time.Second, noticeGap: 3 * time.Second,
+		busy: map[int64]bool{}, noticed: map[int64]time.Time{},
 	}
 	for _, o := range opts {
 		o(b)
@@ -133,7 +136,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	}
 	wg.Go(func() {
 		for j := range notices {
-			b.reply(work, j.msg, []span{{text: j.notice}})
+			b.notify(work, j)
 		}
 	})
 
@@ -200,19 +203,19 @@ func (b *Bot) dispatch(me user, m *message, questions, notices chan<- job) {
 	question, notice := route(me.Username, m)
 	if question != "" {
 		switch {
-		case !b.acquire(m.Chat.ID):
+		case !b.acquire(m):
 			notice = msgStillWorking
 		default:
 			select {
 			case questions <- job{msg: m, question: question}:
 				return
 			default:
-				b.release(m.Chat.ID)
+				b.release(m)
 				notice = msgBusy
 			}
 		}
 	}
-	if notice == "" {
+	if notice == "" || !b.mayNotify(m.Chat.ID) {
 		return
 	}
 	select {
@@ -222,27 +225,58 @@ func (b *Bot) dispatch(me user, m *message, questions, notices chan<- job) {
 	}
 }
 
-// acquire allows one question at a time per chat.
-func (b *Bot) acquire(chatID int64) bool {
+// holders are the ids that may have only one question at a time: the chat, and
+// the person, who could otherwise use many groups at once. User ids are positive
+// and group ids negative, so they share one map.
+func holders(m *message) []int64 {
+	ids := []int64{m.Chat.ID}
+	if m.From != nil && m.From.ID != m.Chat.ID {
+		ids = append(ids, m.From.ID)
+	}
+	return ids
+}
+
+func (b *Bot) acquire(m *message) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.busy[chatID] {
-		return false
+	for _, id := range holders(m) {
+		if b.busy[id] {
+			return false
+		}
 	}
-	b.busy[chatID] = true
+	for _, id := range holders(m) {
+		b.busy[id] = true
+	}
 	return true
 }
 
-func (b *Bot) release(chatID int64) {
+func (b *Bot) release(m *message) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	delete(b.busy, chatID)
+	for _, id := range holders(m) {
+		delete(b.busy, id)
+	}
+}
+
+// mayNotify limits fixed notices to one per chat every few seconds.
+func (b *Bot) mayNotify(chatID int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := time.Now()
+	if now.Sub(b.noticed[chatID]) < b.noticeGap {
+		return false
+	}
+	if len(b.noticed) > 1000 {
+		maps.DeleteFunc(b.noticed, func(_ int64, at time.Time) bool { return now.Sub(at) >= b.noticeGap })
+	}
+	b.noticed[chatID] = now
+	return true
 }
 
 // answer handles one question. running ends at shutdown, work after the grace
 // period.
 func (b *Bot) answer(running, work context.Context, j job) {
-	defer b.release(j.msg.Chat.ID)
+	defer b.release(j.msg)
 	if running.Err() != nil { // still queued at shutdown
 		b.reply(work, j.msg, []span{{text: msgRestarting}})
 		return
@@ -304,9 +338,21 @@ type sendParams struct {
 	Reply       *replyParams   `json:"reply_parameters,omitempty"`
 }
 
+// notify sends a fixed notice once. Waiting for flood control here would let one
+// flooded chat hold up the notices of everybody else.
+func (b *Bot) notify(ctx context.Context, j job) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	b.send(ctx, b.callOnce, j.msg, []span{{text: j.notice}})
+}
+
 func (b *Bot) reply(ctx context.Context, m *message, content []span) {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
+	b.send(ctx, b.call, m, content)
+}
+
+func (b *Bot) send(ctx context.Context, call func(context.Context, string, any, any) error, m *message, content []span) {
 	for i, part := range split(content, maxMessage) {
 		p := sendParams{ChatID: m.Chat.ID, Text: toHTML(part), ParseMode: "HTML", LinkPreview: map[string]any{"is_disabled": true}}
 		if m.IsTopic {
@@ -315,7 +361,7 @@ func (b *Bot) reply(ctx context.Context, m *message, content []span) {
 		if i == 0 {
 			p.Reply = &replyParams{MessageID: m.ID, Optional: true}
 		}
-		if err := b.call(ctx, "sendMessage", p, nil); err != nil {
+		if err := call(ctx, "sendMessage", p, nil); err != nil {
 			b.log.Warn("could not send a telegram message", "err", err) // e.g. blocked by the user
 			return
 		}
