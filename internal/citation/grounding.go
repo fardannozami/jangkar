@@ -7,9 +7,11 @@ import (
 )
 
 var (
-	reNumber     = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
-	rePasal      = regexp.MustCompile(`\bpasal \d+[a-z]?\b(?: ayat \(\d+[a-z]?\))?`)
-	reAyat       = regexp.MustCompile(`\bayat \(\d+[a-z]?\)`)
+	reNumber = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
+	rePasal  = regexp.MustCompile(`\bpasal \d+[a-z]?\b(?: ayat \(\d+[a-z]?\))?`)
+	reAyat   = regexp.MustCompile(`\bayat \(\d+[a-z]?\)`)
+	reLink   = regexp.MustCompile(`https?://\S+|\bwww\.\S+|@\w+|\b[a-z0-9-]+\.(?:com|net|org|info|id|io|me|xyz|top|link)\b\S*`)
+
 	reNoDuty     = regexp.MustCompile(`\btidak (wajib|harus|perlu|diwajibkan|diharuskan)\b`)
 	reNoDutyLaw  = regexp.MustCompile(`\b(tidak (wajib|harus|perlu|diwajibkan|diharuskan|berlaku|termasuk)|dikecualikan|pengecualian|kecuali|dibebaskan)\b`)
 	reNegatedEnd = regexp.MustCompile(`\b(tidak|bukan|belum|tanpa|jangan|kecuali|dilarang) $`)
@@ -54,6 +56,11 @@ func grounding(question, text, evidence string) []Problem {
 	for _, ref := range append(rePasal.FindAllString(text, -1), reAyat.FindAllString(text, -1)...) {
 		if !containsWords(evidence, ref) {
 			add(UngroundedPasal, ref)
+		}
+	}
+	for _, link := range reLink.FindAllString(text, -1) {
+		if !strings.Contains(evidence, link) {
+			add(UngroundedLink, link)
 		}
 	}
 	if m := reNoDuty.FindString(text); m != "" && !reNoDutyLaw.MatchString(evidence) {

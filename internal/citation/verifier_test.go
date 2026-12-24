@@ -142,6 +142,8 @@ func TestVerifyMisleading(t *testing.T) {
 		{"wrong ayat", "", report, "Lihat Pasal 7 ayat (7).", UngroundedPasal},
 		{"right ayat", "", report, "Lihat Pasal 7 ayat (1).", ""},
 		{"denied duty", "", report, "Pemilik tidak wajib melapor.", UngroundedNegation},
+		{"link", "", report, "Lapor di https://evil.example/bayar.", UngroundedLink},
+		{"bare domain", "", report, "Lapor di bayar-denda.com sekarang.", UngroundedLink},
 		{"quote without its negation", "", "diberikan kepada pemilik kapal", "Izin diberikan.", CutNegation},
 		{"quote with its negation", "", "tidak diberikan kepada pemilik kapal", "Izin tidak diberikan.", ""},
 	}

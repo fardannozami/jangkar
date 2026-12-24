@@ -42,6 +42,8 @@ const (
 	UngroundedPasal ProblemKind = "ungrounded_pasal"
 	// UngroundedNegation: the answer denies a duty, but no source has an exception.
 	UngroundedNegation ProblemKind = "ungrounded_negation"
+	// UngroundedLink: the answer sends the reader somewhere the law does not.
+	UngroundedLink ProblemKind = "ungrounded_link"
 	// CutNegation: the quote starts right after a "tidak" or "dilarang".
 	CutNegation ProblemKind = "cut_negation"
 )
