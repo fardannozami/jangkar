@@ -24,7 +24,7 @@ type Client struct {
 
 func New(baseURL, chatModel, embedModel string) *Client {
 	return &Client{
-		baseURL:    baseURL,
+		baseURL:    strings.TrimRight(baseURL, "/"),
 		chatModel:  chatModel,
 		embedModel: embedModel,
 		// Local CPU/GPU inference can be slow; per-call deadlines come from ctx.
@@ -43,13 +43,23 @@ type chatRequest struct {
 	Stream   bool           `json:"stream"`
 	Think    bool           `json:"think"`
 	Options  map[string]any `json:"options"`
+	// Format is a JSON Schema that constrains decoding.
+	Format json.RawMessage `json:"format,omitempty"`
 }
 
 type chatResponse struct {
-	Message llm.Message `json:"message"`
+	Message    llm.Message `json:"message"`
+	DoneReason string      `json:"done_reason"`
 }
 
-func (c *Client) Chat(ctx context.Context, msgs []llm.Message) (string, error) {
+const (
+	// Ollama silently drops the start of prompts longer than num_ctx, which
+	// would remove the system prompt. The answer package bounds the prompt to fit.
+	numCtx     = 8192
+	numPredict = 1024
+)
+
+func (c *Client) Chat(ctx context.Context, msgs []llm.Message, schema json.RawMessage) (string, error) {
 	var out chatResponse
 	err := c.post(ctx, "/api/chat", chatRequest{
 		Model:    c.chatModel,
@@ -57,10 +67,14 @@ func (c *Client) Chat(ctx context.Context, msgs []llm.Message) (string, error) {
 		// Qwen3 is a hybrid reasoning model; the fine-tune is trained without
 		// thinking, so reasoning would only add latency on CPU.
 		Think:   false,
-		Options: map[string]any{"temperature": 0},
+		Options: map[string]any{"temperature": 0, "seed": 1, "num_ctx": numCtx, "num_predict": numPredict},
+		Format:  schema,
 	}, &out)
 	if err != nil {
 		return "", err
+	}
+	if out.DoneReason == "length" {
+		return "", llm.ErrTruncated
 	}
 	return stripThink(out.Message.Content), nil
 }

@@ -3,6 +3,7 @@ package ollama
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -19,7 +20,8 @@ func TestChat(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatal(err)
 		}
-		if req.Model != "chat-m" || req.Stream || req.Think || req.Options["temperature"] != float64(0) {
+		if req.Model != "chat-m" || req.Stream || req.Think || req.Options["temperature"] != float64(0) ||
+			req.Options["num_ctx"] == nil || string(req.Format) != `{"type":"object"}` {
 			t.Errorf("unexpected request: %+v", req)
 		}
 		json.NewEncoder(w).Encode(map[string]any{
@@ -29,12 +31,22 @@ func TestChat(t *testing.T) {
 	defer srv.Close()
 
 	got, err := New(srv.URL, "chat-m", "embed-m").Chat(context.Background(),
-		[]llm.Message{{Role: llm.User, Content: "hai"}})
+		[]llm.Message{{Role: llm.User, Content: "hai"}}, json.RawMessage(`{"type":"object"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != "halo" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestChatTruncated(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"message":{"role":"assistant","content":"{"},"done_reason":"length"}`))
+	}))
+	defer srv.Close()
+	if _, err := New(srv.URL, "x", "y").Chat(context.Background(), nil, nil); !errors.Is(err, llm.ErrTruncated) {
+		t.Fatalf("err = %v, want ErrTruncated", err)
 	}
 }
 
