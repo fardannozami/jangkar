@@ -163,6 +163,42 @@ func TestVerifyMisleading(t *testing.T) {
 	}
 }
 
+// The first two answers reached users in testing.
+func TestVerifyModality(t *testing.T) {
+	law := []domain.Provision{
+		{Regulation: "R", Pasal: "1", Text: "Setiap kapal yang berlayar wajib memiliki Surat Persetujuan Berlayar."},
+		{Regulation: "R", Pasal: "2", Text: "Muatan geladak diijinkan dengan mempertimbangkan saluran pemadam kebakaran."},
+		{Regulation: "R", Pasal: "3", Text: "Setiap orang dilarang membuang limbah ke perairan."},
+	}
+	tests := []struct {
+		path, text string
+		want       ProblemKind
+	}{
+		{"Pasal 1", "Kapal boleh berlayar tanpa surat persetujuan berlayar.", UngroundedPermission},
+		{"Pasal 2", "Jadi, perahu kayu wajib memiliki alat pemadam api.", UngroundedDuty},
+		{"Pasal 1", "Kapal wajib memiliki Surat Persetujuan Berlayar.", ""},
+		{"Pasal 2", "Muatan geladak diizinkan.", ""},
+		{"Pasal 3", "Tidak boleh, membuang limbah dilarang.", ""},
+		{"Pasal 3", "Boleh membuang limbah.", UngroundedPermission},
+	}
+	for _, tt := range tests {
+		var quote string
+		for _, p := range law {
+			if p.Path() == tt.path {
+				quote = p.Text
+			}
+		}
+		res := Verify(Answer{Text: tt.text, Citations: []Citation{{"R", tt.path, quote}}}, law)
+		var got ProblemKind
+		if len(res.Problems) > 0 {
+			got = res.Problems[0].Kind
+		}
+		if got != tt.want {
+			t.Errorf("%q: %v, want %q", tt.text, res.Problems, tt.want)
+		}
+	}
+}
+
 func TestSpelledNumbers(t *testing.T) {
 	for in, want := range map[string]int{"tiga puluh lima": 35, "dua belas": 12, "seratus dua puluh": 120,
 		"lima ratus": 500, "dua ribu dua puluh empat": 2024, "sebelas": 11} {

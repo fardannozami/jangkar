@@ -42,6 +42,10 @@ const (
 	UngroundedPasal ProblemKind = "ungrounded_pasal"
 	// UngroundedNegation: the answer denies a duty, but no source has an exception.
 	UngroundedNegation ProblemKind = "ungrounded_negation"
+	// UngroundedDuty and UngroundedPermission: the answer says "wajib", "boleh" or
+	// "tanpa" while no quote says anything of the kind.
+	UngroundedDuty       ProblemKind = "ungrounded_duty"
+	UngroundedPermission ProblemKind = "ungrounded_permission"
 	// UngroundedLink: the answer sends the reader somewhere the law does not.
 	UngroundedLink ProblemKind = "ungrounded_link"
 	// CutNegation: the quote starts right after a "tidak" or "dilarang".
@@ -97,7 +101,7 @@ func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Res
 		byKey[key(p.Regulation, p.Path())] = p
 	}
 
-	var sources []string
+	var sources, quotes []string
 	for _, c := range a.Citations {
 		p, ok := byKey[key(c.Regulation, c.Path)]
 		text, quote := normalize(p.Text), normalize(c.Quote)
@@ -114,6 +118,7 @@ func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Res
 			add(QuoteTooShort, c, "")
 		default:
 			sources = append(sources, p.Regulation, p.Path(), p.Text)
+			quotes = append(quotes, quote)
 		}
 	}
 
@@ -125,7 +130,7 @@ func VerifyQuestion(question string, a Answer, retrieved []domain.Provision) Res
 		return res
 	}
 	evidence := normalize(strings.Join(sources, " \n "))
-	res.Problems = grounding(normalize(question), normalize(a.Text), evidence)
+	res.Problems = grounding(normalize(question), normalize(a.Text), evidence, strings.Join(quotes, " \n "))
 	return res
 }
 

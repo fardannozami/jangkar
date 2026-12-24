@@ -12,6 +12,14 @@ var (
 	reAyat   = regexp.MustCompile(`\bayat \(\d+[a-z]?\)`)
 	reLink   = regexp.MustCompile(`https?://\S+|\bwww\.\S+|@\w+|\b[a-z0-9-]+\.(?:com|net|org|info|id|io|me|xyz|top|link)\b\S*`)
 
+	reDuty          = regexp.MustCompile(`\b(wajib|harus|diwajibkan|diharuskan|mewajibkan|mengharuskan|berkewajiban)\b`)
+	reDutyLaw       = regexp.MustCompile(`\b(wajib|harus|diwajibkan|diharuskan|mewajibkan|mengharuskan|kewajiban\w*|berkewajiban|dilarang|bertanggung jawab|paling (sedikit|lama|lambat|banyak|kurang))\b`)
+	reForbidden     = regexp.MustCompile(`\btidak (boleh|diperbolehkan|di[iz]+[ij]*inkan)\b`)
+	rePermission    = regexp.MustCompile(`\b(boleh|diperbolehkan|dibolehkan|di[iz]+[ij]*inkan)\b`)
+	rePermissionLaw = regexp.MustCompile(`\b(dapat|boleh|diperbolehkan|dibolehkan|di[iz]+[ij]*inkan|berhak|berwenang|kecuali|dikecualikan|dibebaskan|tidak dilarang)\b`)
+	reWithout       = regexp.MustCompile(`\btanpa\b`)
+	reWithoutLaw    = regexp.MustCompile(`\b(tanpa|tidak|kecuali|dikecualikan|dibebaskan)\b`)
+
 	reNoDuty     = regexp.MustCompile(`\btidak (wajib|harus|perlu|diwajibkan|diharuskan)\b`)
 	reNoDutyLaw  = regexp.MustCompile(`\b(tidak (wajib|harus|perlu|diwajibkan|diharuskan|berlaku|termasuk)|dikecualikan|pengecualian|kecuali|dibebaskan)\b`)
 	reNegatedEnd = regexp.MustCompile(`\b(tidak|bukan|belum|tanpa|jangan|kecuali|dilarang) $`)
@@ -20,7 +28,7 @@ var (
 // grounding lists statements in text that the evidence does not contain. Both
 // are normalised. It cannot prove that the text is right; it catches mistakes
 // that code can recognise with certainty.
-func grounding(question, text, evidence string) []Problem {
+func grounding(question, text, evidence, quotes string) []Problem {
 	var out []Problem
 	add := func(kind ProblemKind, detail string) {
 		out = append(out, Problem{Kind: kind, Detail: detail})
@@ -62,6 +70,17 @@ func grounding(question, text, evidence string) []Problem {
 		if !strings.Contains(evidence, link) {
 			add(UngroundedLink, link)
 		}
+	}
+	// What the law demands or allows must be visible in the quotes themselves,
+	// not just somewhere in the provision: a wrong "wajib" is the worst mistake.
+	if m := reDuty.FindString(text); m != "" && !reDutyLaw.MatchString(quotes) {
+		add(UngroundedDuty, m)
+	}
+	if m := rePermission.FindString(reForbidden.ReplaceAllString(text, "")); m != "" && !rePermissionLaw.MatchString(quotes) {
+		add(UngroundedPermission, m)
+	}
+	if reWithout.MatchString(text) && !reWithoutLaw.MatchString(quotes) {
+		add(UngroundedPermission, "tanpa")
 	}
 	if m := reNoDuty.FindString(text); m != "" && !reNoDutyLaw.MatchString(evidence) {
 		add(UngroundedNegation, m)
