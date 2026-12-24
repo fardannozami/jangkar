@@ -63,6 +63,10 @@ func LoadManifest(ctx context.Context, path string) ([]Document, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("%s: the manifest is empty", path)
+	}
+
 	known := map[domain.RegulationID]bool{}
 	docs := make([]Document, 0, len(entries))
 	for _, e := range entries {
