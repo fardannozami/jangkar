@@ -105,6 +105,12 @@ damaged from Pasal 272 on.
   is not there. Questions about equipment or construction of small vessels must
   therefore be refused, and PM 57/2021 and PM 7/2024 exclude many of them from their
   scope (PM 57 Pasal 31, PM 7 Pasal 3).
+  Searched again on 25 December 2026: the full annex, and the implementing decree
+  UM.008/9/20/DJPL-12, turned up only as uploads on document-sharing sites. Those copies
+  cannot be checked against an official one, so they are not used. The Ministry
+  has discussed a revision since 2020; no replacement was found. To close the gap, ask
+  the Directorate General of Sea Transportation (or its PPID) for the annex. It is divided
+  into chapters and sections instead of Pasal, so the parser needs work too.
 - **Annexes are not included**: forms, checklists and technical tables of every PM.
   A provision that says "sebagaimana tercantum dalam Lampiran" cannot be followed up.
 - **Elucidations (Penjelasan) are not included.** UU 6/2023 changes only the
