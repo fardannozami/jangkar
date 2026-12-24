@@ -76,7 +76,7 @@ func Load() (Config, error) {
 
 		RetrieveCandidates: positive("RETRIEVE_CANDIDATES", 20),
 		RetrieveTopK:       positive("RETRIEVE_TOP_K", 5),
-		RerankMinScore:     number("RERANK_MIN_SCORE", -2),
+		RerankMinScore:     number("RERANK_MIN_SCORE", -5),
 
 		AskTimeout:       time.Duration(positive("ASK_TIMEOUT_SECONDS", 180)) * time.Second,
 		MaxConcurrentAsk: positive("MAX_CONCURRENT_ASK", 2),
