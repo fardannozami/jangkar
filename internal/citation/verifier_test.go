@@ -13,6 +13,21 @@ var retrieved = []domain.Provision{
 		Text: "Ketentuan lebih lanjut diatur oleh Direktur Jenderal."},
 }
 
+func cite(text, quote string) Answer {
+	return Answer{Text: text, Citations: []Citation{{
+		Regulation: "PM 99 Tahun 2099", Path: "Pasal 2 ayat (1)", Quote: quote}}}
+}
+
+func TestVerifyQuestionFigures(t *testing.T) {
+	a := cite("Kapal 30 GT wajib dilengkapi baju penolong.", "wajib dilengkapi baju penolong")
+	if Verify(a, retrieved).Valid() {
+		t.Error("30 is not in the source and must be rejected without the question")
+	}
+	if res := VerifyQuestion("Apa kewajiban kapal 30 GT?", a, retrieved); !res.Valid() {
+		t.Errorf("figure repeated from the question: %v", res.Problems)
+	}
+}
+
 func TestVerify(t *testing.T) {
 	tests := []struct {
 		name string
@@ -21,7 +36,7 @@ func TestVerify(t *testing.T) {
 	}{
 		{
 			name: "valid quote, whitespace and case differ",
-			ans: Answer{Citations: []Citation{{
+			ans: Answer{Text: "Wajib ada baju penolong.", Citations: []Citation{{
 				Regulation: "pm 99 tahun 2099", Path: "Pasal 2  ayat (1)",
 				Quote: "wajib dilengkapi baju penolong sejumlah penumpang",
 			}}},
@@ -37,14 +52,14 @@ func TestVerify(t *testing.T) {
 		},
 		{
 			name: "cites a provision that was not retrieved",
-			ans: Answer{Citations: []Citation{{
+			ans: Answer{Text: "Ya.", Citations: []Citation{{
 				Regulation: "PM 99 Tahun 2099", Path: "Pasal 7", Quote: "apa saja",
 			}}},
 			want: []ProblemKind{NotRetrieved},
 		},
 		{
 			name: "paraphrased quote",
-			ans: Answer{Citations: []Citation{{
+			ans: Answer{Text: "Ya.", Citations: []Citation{{
 				Regulation: "PM 99 Tahun 2099", Path: "Pasal 2 ayat (1)",
 				Quote: "kapal kecil harus membawa jaket pelampung",
 			}}},
@@ -52,10 +67,39 @@ func TestVerify(t *testing.T) {
 		},
 		{
 			name: "empty quote",
-			ans: Answer{Citations: []Citation{{
+			ans: Answer{Text: "Ya.", Citations: []Citation{{
 				Regulation: "PM 99 Tahun 2099", Path: "Pasal 2A", Quote: "  ",
 			}}},
 			want: []ProblemKind{EmptyQuote},
+		},
+		{
+			name: "quote of one common word",
+			ans:  cite("Ya.", "kapal"),
+			want: []ProblemKind{QuoteTooShort},
+		},
+		{
+			name: "quote cuts a word",
+			ans:  cite("Ya.", "etiap kapal kecil wajib"),
+			want: []ProblemKind{QuoteMismatch},
+		},
+		{
+			name: "empty answer text",
+			ans:  cite(" ", "wajib dilengkapi baju penolong"),
+			want: []ProblemKind{EmptyText},
+		},
+		{
+			name: "figure that is not in the source",
+			ans:  cite("Wajib membawa 12 baju penolong.", "wajib dilengkapi baju penolong"),
+			want: []ProblemKind{UngroundedNumber},
+		},
+		{
+			name: "figure and article from the citation itself",
+			ans:  cite("Menurut Pasal 2 ayat (1) PM 99 Tahun 2099, wajib.", "wajib dilengkapi baju penolong"),
+		},
+		{
+			name: "article that was not cited",
+			ans:  cite("Menurut Pasal 99, wajib.", "wajib dilengkapi baju penolong"),
+			want: []ProblemKind{UngroundedPasal},
 		},
 	}
 
