@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,7 +42,12 @@ func handler(ask fakeAsker, cat fakeCatalog, opts Options) http.Handler {
 }
 
 func post(h http.Handler, contentType, body string) *httptest.ResponseRecorder {
+	return postFrom(h, "192.0.2.1:1", contentType, body)
+}
+
+func postFrom(h http.Handler, addr, contentType, body string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", "/api/ask", strings.NewReader(body))
+	r.RemoteAddr = addr
 	r.Header.Set("Content-Type", contentType)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -87,16 +94,19 @@ func TestAskStatus(t *testing.T) {
 }
 
 func TestBusy(t *testing.T) {
-	started, release := make(chan struct{}), make(chan struct{})
+	started, release := make(chan struct{}, 1), make(chan struct{})
 	h := handler(func(context.Context, string) (answer.Response, error) {
-		close(started)
+		started <- struct{}{}
 		<-release
 		return answer.Response{}, nil
 	}, fakeCatalog{}, Options{})
 	done := make(chan struct{})
 	go func() { defer close(done); post(h, "application/json", `{}`) }()
 	<-started
-	if w := post(h, "application/json", `{}`); w.Code != 503 || w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "busy") {
+	if w := post(h, "application/json", `{}`); w.Code != 429 || w.Header().Get("Retry-After") == "" {
+		t.Errorf("second question of the same client: %d %s", w.Code, w.Body)
+	}
+	if w := postFrom(h, "198.51.100.7:1", "application/json", `{}`); w.Code != 503 || w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "busy") {
 		t.Errorf("got %d %s", w.Code, w.Body)
 	}
 	close(release)
@@ -139,6 +149,56 @@ func TestClientIP(t *testing.T) {
 	}
 	if got := clientIP(r, true); got != "2.2.2.2" {
 		t.Errorf("behind proxy: %s", got)
+	}
+}
+
+func TestForwardedAddressWithPort(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	for in, want := range map[string]string{"2.2.2.2:5555": "2.2.2.2", "[2001:db8::1]:5": "2001:db8::/64", "x": "unknown"} {
+		r.Header.Set("X-Forwarded-For", in)
+		if got := clientIP(r, true); got != want {
+			t.Errorf("%s = %s, want %s", in, got, want)
+		}
+	}
+}
+
+type countingCatalog struct {
+	fakeCatalog
+	n *int
+}
+
+func (c countingCatalog) Regulations(ctx context.Context) ([]domain.RegulationInfo, error) {
+	*c.n++
+	return c.fakeCatalog.Regulations(ctx)
+}
+
+func TestRegulationsAreCached(t *testing.T) {
+	n := 0
+	h := NewHandler(nil, countingCatalog{n: &n}, http.NotFoundHandler(), Options{MaxConcurrent: 1, RatePerMinute: 1})
+	for range 3 {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/regulations", nil))
+	}
+	if n != 1 {
+		t.Errorf("%d queries, want 1", n)
+	}
+}
+
+func TestDisconnectWithUnfinishedBodyIsRejected(t *testing.T) {
+	asked := false
+	srv := httptest.NewServer(handler(func(context.Context, string) (answer.Response, error) {
+		asked = true
+		return answer.Response{}, nil
+	}, fakeCatalog{}, Options{}))
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const body = `{"question":"apa?"}`
+	fmt.Fprintf(conn, "POST /api/ask HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(body)+1, body)
+	conn.Close()
+	srv.Close() // waits for the handler
+	if asked {
+		t.Error("the model was asked for a client that left")
 	}
 }
 

@@ -70,5 +70,6 @@ Liveness, and readiness (database reachable).
 
 `{"error": {"code": "...", "message": "pesan dalam Bahasa Indonesia"}}` with codes
 `invalid_request` (400), `payload_too_large` (413), `unsupported_media_type` (415),
-`rate_limited` (429, with `Retry-After`), `busy` (503, with `Retry-After`),
+`rate_limited` (429, with `Retry-After`; also when the client already has a question
+running), `busy` (503, with `Retry-After`),
 `unavailable` (503: database or model down), `timeout` (504), `internal` (500).

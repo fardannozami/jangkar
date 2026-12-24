@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"mime"
 	"net/http"
 	"runtime/debug"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/fardannozami/jangkar/internal/answer"
@@ -38,13 +40,24 @@ type server struct {
 	opts    Options
 	slots   chan struct{}
 	limiter *limiter
+
+	mu      sync.Mutex
+	running map[string]bool // clients with a question being answered
+
+	listMu  sync.Mutex // also keeps refreshes of the list to one at a time
+	list    []byte
+	listAge time.Time
 }
+
+// listTTL bounds how often GET /api/regulations reaches the database.
+const listTTL = time.Minute
 
 const maxBody = 8 << 10
 
 func NewHandler(asker Asker, catalog Catalog, ui http.Handler, opts Options) http.Handler {
 	s := &server{
 		asker: asker, catalog: catalog, opts: opts,
+		running: map[string]bool{},
 		slots:   make(chan struct{}, opts.MaxConcurrent),
 		limiter: newLimiter(opts.RatePerMinute, time.Now),
 	}
@@ -80,7 +93,8 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Kirim permintaan sebagai application/json.")
 		return
 	}
-	if wait := s.limiter.take(clientIP(r, s.opts.TrustProxy)); wait > 0 {
+	client := clientIP(r, s.opts.TrustProxy)
+	if wait := s.limiter.take(client); wait > 0 {
 		retryAfter(w, wait)
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "Terlalu banyak pertanyaan. Coba lagi sebentar lagi.")
 		return
@@ -89,7 +103,13 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Question string `json:"question"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); err != nil {
+	// Read to the end: only then does net/http notice a client that disconnects,
+	// which frees the model for somebody else.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		err = json.Unmarshal(body, &req)
+	}
+	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "Pertanyaan terlalu panjang.")
@@ -99,6 +119,12 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.start(client) {
+		retryAfter(w, 15*time.Second)
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "Pertanyaan Anda sebelumnya masih diproses. Tunggu jawabannya dulu.")
+		return
+	}
+	defer s.finish(client)
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -131,6 +157,24 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// start allows one running question per client, so that nobody can hold every
+// slot.
+func (s *server) start(client string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running[client] {
+		return false
+	}
+	s.running[client] = true
+	return true
+}
+
+func (s *server) finish(client string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.running, client)
+}
+
 type amendmentJSON struct {
 	Direction  string `json:"direction"`
 	Regulation string `json:"regulation"`
@@ -149,7 +193,14 @@ type regulationJSON struct {
 }
 
 func (s *server) regulations(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	s.listMu.Lock()
+	defer s.listMu.Unlock()
+	if s.list != nil && time.Since(s.listAge) < listTTL {
+		writeRaw(w, http.StatusOK, s.list)
+		return
+	}
+	// The result is shared, so one client leaving must not cancel it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 	defer cancel()
 	list, err := s.catalog.Regulations(ctx)
 	if err != nil {
@@ -171,7 +222,14 @@ func (s *server) regulations(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, j)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"regulations": out})
+	body, err := json.Marshal(map[string]any{"regulations": out})
+	if err != nil {
+		slog.ErrorContext(ctx, "encode regulations", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "Terjadi kesalahan di server.")
+		return
+	}
+	s.list, s.listAge = body, time.Now()
+	writeRaw(w, http.StatusOK, body)
 }
 
 func secure(next http.Handler) http.Handler {
@@ -212,10 +270,19 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		slog.Error("encode response", "err", err)
+		status, body = http.StatusInternalServerError, []byte(`{"error":{"code":"internal","message":"Terjadi kesalahan di server."}}`)
+	}
+	writeRaw(w, status, body)
+}
+
+func writeRaw(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
+	if _, err := w.Write(body); err != nil {
 		slog.Debug("write response", "err", err)
 	}
 }

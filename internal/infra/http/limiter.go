@@ -79,6 +79,9 @@ func clientIP(r *http.Request, trustProxy bool) string {
 			host = strings.TrimSpace(parts[len(parts)-1])
 		}
 	}
+	if ap, err := netip.ParseAddrPort(host); err == nil { // some proxies add the port
+		host = ap.Addr().String()
+	}
 	addr, err := netip.ParseAddr(host)
 	if err != nil {
 		return "unknown"
