@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jangkar: tanya jawab peraturan pelayaran</title>
+<meta name="description" content="Cari jawaban dari peraturan pelayaran dalam negeri Indonesia, lengkap dengan bunyi pasalnya.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#d3e9f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#143546" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/jangkar-antarmuka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="lompat" href="#isi">Langsung ke isi</a>
+
+<header class="kepala">
+  <p class="merek">Jangkar</p>
+  <nav aria-label="Halaman ini"><a href="#cakupan">Daftar peraturan</a></nav>
+</header>
+
+<main id="isi" tabindex="-1">
+  <div class="meja">
+    <div class="kiri">
+    <section class="tanya" aria-labelledby="judul-tanya">
+      <h1 id="judul-tanya">Tanya aturannya, baca pasalnya.</h1>
+      <p class="pengantar">Untuk peraturan pelayaran dalam negeri. Setiap jawaban disertai bunyi pasal yang menjadi dasarnya.</p>
+
+      <form id="formulir" novalidate>
+        <label for="pertanyaan">Pertanyaan Anda</label>
+        <textarea id="pertanyaan" name="pertanyaan" rows="3" autocomplete="off" enterkeyhint="send" aria-describedby="galat-input petunjuk hitung"></textarea>
+        <p id="galat-input" class="galat-input" role="alert"></p>
+        <div class="baris-kirim">
+          <button id="kirim" class="utama" type="submit">Cari jawaban</button>
+          <p id="hitung" class="hitung">0 dari 500</p>
+        </div>
+        <p id="petunjuk" class="petunjuk">Enter untuk mengirim, Shift+Enter untuk baris baru.</p>
+      </form>
+      <noscript><p class="galat-input">Halaman ini memerlukan JavaScript. Aktifkan JavaScript di peramban Anda, lalu muat ulang.</p></noscript>
+
+      <div id="contoh" class="contoh">
+        <h2 id="judul-contoh">Contoh pertanyaan</h2>
+        <ul aria-labelledby="judul-contoh">
+          <li><button type="button">Alat keselamatan apa yang wajib ada di kapal kecil?</button></li>
+          <li><button type="button">Siapa yang menerbitkan sertifikat keselamatan kapal?</button></li>
+          <li><button type="button">Apa syarat kapal boleh berlayar?</button></li>
+        </ul>
+      </div>
+
+      <details id="riwayat" class="riwayat" hidden>
+        <summary id="riwayat-judul">Riwayat</summary>
+        <ol id="riwayat-isi"></ol>
+        <p>Riwayat hanya ada di halaman ini dan hilang saat halaman ditutup atau dimuat ulang.</p>
+        <button id="riwayat-hapus" type="button">Hapus riwayat</button>
+      </details>
+    </section>
+
+    <section id="hasil" class="hasil" aria-label="Hasil" hidden></section>
+    </div>
+
+    <div class="kanan">
+    <section id="bukti" class="lembaran" aria-labelledby="judul-bukti" hidden></section>
+
+    <section id="cakupan" class="cakupan" aria-labelledby="judul-cakupan" tabindex="-1">
+      <h2 id="judul-cakupan">Peraturan yang dicakup</h2>
+      <p>Jawaban hanya diambil dari peraturan yang statusnya sudah diperiksa dan masih berlaku. Konvensi IMO dan aturan badan klasifikasi belum dicakup.</p>
+      <div id="cakupan-isi"></div>
+    </section>
+    </div>
+  </div>
+</main>
+
+<footer class="kaki">
+  <p><strong>Alat bantu pencarian, bukan nasihat hukum.</strong> <span>Cocokkan dengan naskah resmi dan tanyakan kepada pejabat yang berwenang.</span></p>
+</footer>
+<div id="kabar" class="khusus-pembaca" role="status"></div>
+</body>
+</html>
