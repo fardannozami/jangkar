@@ -1,0 +1,44 @@
+# Runs the real models on CPU, so it is slow. Retrieval and refusals are gated on
+# every pull request that can change them; the full pipeline runs on demand.
+name: Eval
+on:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Also run the chat model (about an hour)
+        type: boolean
+        default: false
+  pull_request:
+    paths: [corpus/**, eval/**, migrations/**, internal/parser/**, internal/ingest/**, internal/retrieval/**, internal/infra/**, .github/workflows/eval.yml]
+permissions:
+  contents: read
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: docker compose up -d --wait postgres
+      - run: docker compose up -d ollama reranker
+      - run: docker compose exec -T ollama ollama pull bge-m3
+      - name: Wait for the reranker
+        run: timeout 600 sh -c 'until curl -fs localhost:8081/health; do sleep 5; done'
+      - run: go run ./cmd/jangkar ingest
+      - run: go run ./cmd/jangkar eval -retrieval-only -out retrieval.json -min-recall @RECALL@
+      - if: inputs.full
+        run: |
+          docker compose exec -T ollama ollama pull qwen3:1.7b
+          go run ./cmd/jangkar eval -out full.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: "*.json"
+          if-no-files-found: ignore
