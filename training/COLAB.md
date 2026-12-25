@@ -12,6 +12,10 @@ Ada tiga cara. Semuanya memakai skrip yang sama, `training/train.py`.
 | **B. Colab CLI** | Menjalankan semuanya dari terminal, atau oleh agent seperti Claude Code |
 | **C. Colab MCP** | Agent membantu Anda di notebook yang sedang terbuka |
 
+> Percobaan pertama (25 Desember 2026) selesai dalam 1 jam 44 menit, tetapi hasilnya **lebih
+> buruk** dari `qwen3:4b` bawaan, karena data latihannya hanya dari templat. Lihat
+> [hasilnya](README.md#result). Perbaiki datanya dulu sebelum melatih lagi.
+
 ## 1. Buat data latihan (semua cara)
 
 Di laptop, dari folder repo:
@@ -20,7 +24,9 @@ Di laptop, dari folder repo:
 go run ./cmd/jangkar dataset -manifest corpus/manifest.json -val "PM 45 Tahun 2021" -out data/
 ```
 
-Hasilnya `data/train.jsonl` dan `data/val.jsonl`. Peraturan pada `-val` tidak dipakai
+Hasilnya `data/train.jsonl` dan `data/val.jsonl`. Supaya hasilnya lebih baik dari percobaan
+pertama, tambahkan contoh buatan sendiri dengan format yang sama: pertanyaan nyata, jawaban
+yang butuh dua pasal atau lebih, dan penolakan untuk pasal yang mirip tetapi tidak menjawab. Peraturan pada `-val` tidak dipakai
 melatih, hanya untuk mengukur. Pertanyaan di `eval/golden.jsonl` otomatis dikeluarkan;
 jangan menambahkannya sendiri, karena nilai evaluasi jadi tidak ada artinya.
 
@@ -101,5 +107,5 @@ Kalau tidak, tetap pakai `qwen3:4b`.
 | Tidak dapat GPU | Jatah gratis terbatas dan berubah-ubah. Coba lagi beberapa jam kemudian. |
 | `CUDA out of memory` | Turunkan `--max-len`, misalnya 2048. Contoh yang lebih panjang dibuang. |
 | Sesi terputus | Cara A lanjut dari checkpoint di Drive. Cara B: jalankan perintahnya lagi; kalau Colab sudah menghapus sesinya, latihan mulai dari awal. |
-| `eval_loss` naik di epoch kedua | Model mulai menghafal. Pakai `--epochs 1`. |
+| `eval_loss` naik lagi | Model mulai menghafal. Jangan menambah `--epochs`. |
 | Mau model lain | `--model Qwen/Qwen3-8B` mungkin muat di T4, tetapi belum diuji, dan terlalu berat untuk laptop dengan GPU 4 GB. |

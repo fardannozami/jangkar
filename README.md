@@ -183,7 +183,9 @@ Measured on 25 December 2026 with the stock models:
 - [x] Training dataset generator
 - [x] Web UI and Telegram bot
 - [ ] Text of the non-convention vessel standard (annex of KM 65 Tahun 2009)
-- [ ] Fine-tuned model compared against the base model on the golden set
+- [x] Fine-tuned model compared against the base model: worse, so not used
+      ([result](training/README.md#result))
+- [ ] Training data written by people instead of templates
 
 ## Known limitations
 
